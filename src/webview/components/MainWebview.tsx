@@ -27,7 +27,6 @@ import type { UserStoryFilters } from './sections/portfolio/types';
 import MetricsSection from './sections/MetricsSection';
 import SearchSection from './sections/SearchSection';
 import TeamSection from './sections/TeamSection';
-import { isTeamViewMode, type TeamViewMode } from './sections/team/teamShared';
 import TestSection from './sections/TestSection';
 import { useSmoothScroll } from '../hooks/useSmoothScroll';
 import { useNavigationHistory, type NavKey } from '../hooks/useNavigationHistory';
@@ -644,26 +643,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [teamMembersError, setTeamMembersError] = useState<string | null>(null);
 	const [selectedTeamIteration, setSelectedTeamIteration] = useState<string>('current'); // 'current' or iteration objectId
 	const [teamOtherLoading, setTeamOtherLoading] = useState(false);
-	const [teamViewMode, setTeamViewMode] = useState<TeamViewMode>('compact');
-
-	// Team layout preference (compact grid / detailed cards), kept by the host across sessions.
-	useEffect(() => {
-		const vscode = getVsCodeApi();
-		if (!vscode) return;
-		const listener = (event: MessageEvent) => {
-			if (event.data?.type === 'teamViewModeLoaded' && isTeamViewMode(event.data.mode)) {
-				setTeamViewMode(event.data.mode);
-			}
-		};
-		window.addEventListener('message', listener);
-		vscode.postMessage({ command: 'getTeamViewMode' });
-		return () => window.removeEventListener('message', listener);
-	}, []);
-
-	const changeTeamViewMode = useCallback((mode: TeamViewMode) => {
-		setTeamViewMode(mode);
-		getVsCodeApi()?.postMessage({ command: 'setTeamViewMode', mode });
-	}, []);
 
 	// Metrics state - each chart has independent loading state
 	const [metricsLoading, setMetricsLoading] = useState(false);
@@ -2878,8 +2857,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 													iterations={iterations}
 													currentIterationName={findCurrentIteration(iterations)?.name ?? null}
 													otherMembersLoading={teamOtherLoading}
-													viewMode={teamViewMode}
-													onViewModeChange={changeTeamViewMode}
 												/>
 											)}
 											{renderedSection === 'library' && (

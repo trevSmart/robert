@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import styled from 'styled-components';
 
 export interface SegmentOption {
@@ -6,6 +7,8 @@ export interface SegmentOption {
 	label: string;
 	/** Codicon name shown before the label (e.g. `person`). */
 	icon?: string;
+	/** A custom icon (e.g. an inline SVG), for when no codicon fits. Shown instead of `icon`. */
+	iconElement?: ReactNode;
 	disabled?: boolean;
 	title?: string;
 }
@@ -57,7 +60,7 @@ export default function SegmentedControl({ id, options, value, ariaLabel, onChan
 							if (!active) onChange(option.value);
 						}}
 					>
-						{option.icon && <i className={`codicon codicon-${option.icon}`} aria-hidden />}
+						{option.iconElement ?? (option.icon && <i className={`codicon codicon-${option.icon}`} aria-hidden />)}
 						{option.label}
 					</SegmentButton>
 				);

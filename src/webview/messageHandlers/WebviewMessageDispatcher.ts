@@ -7,7 +7,6 @@ import { CalendarMessageHandler } from './CalendarMessageHandler';
 import { RecentlyViewedMessageHandler } from './RecentlyViewedMessageHandler';
 import { FavoritesMessageHandler } from './FavoritesMessageHandler';
 import { PinnedIssueFieldsMessageHandler } from './PinnedIssueFieldsMessageHandler';
-import { TeamViewModeMessageHandler } from './TeamViewModeMessageHandler';
 import { SettingsMessageHandler } from './SettingsMessageHandler';
 import { ViewActionsMessageHandler } from './ViewActionsMessageHandler';
 import { SettingsService } from '../../settings/SettingsService';
@@ -37,7 +36,6 @@ export class WebviewMessageDispatcher {
 	private recentlyViewedHandler: RecentlyViewedMessageHandler;
 	private favoritesHandler: FavoritesMessageHandler;
 	private pinnedIssueFieldsHandler: PinnedIssueFieldsMessageHandler;
-	private teamViewModeHandler: TeamViewModeMessageHandler;
 	private settingsHandler: SettingsMessageHandler;
 	private viewActionsHandler: ViewActionsMessageHandler;
 
@@ -53,7 +51,6 @@ export class WebviewMessageDispatcher {
 		this.recentlyViewedHandler = new RecentlyViewedMessageHandler(errorHandler, context);
 		this.favoritesHandler = new FavoritesMessageHandler(errorHandler, context);
 		this.pinnedIssueFieldsHandler = new PinnedIssueFieldsMessageHandler(errorHandler, context);
-		this.teamViewModeHandler = new TeamViewModeMessageHandler(errorHandler, context);
 		this.settingsHandler = new SettingsMessageHandler(errorHandler, SettingsService.forExtensionPath(context.extensionPath));
 		this.viewActionsHandler = new ViewActionsMessageHandler(errorHandler);
 	}
@@ -94,9 +91,6 @@ export class WebviewMessageDispatcher {
 				return true;
 			}
 			if (await this.pinnedIssueFieldsHandler.handle(command, webview, message)) {
-				return true;
-			}
-			if (await this.teamViewModeHandler.handle(command, webview, message)) {
 				return true;
 			}
 			if (await this.settingsHandler.handle(command, webview, message)) {

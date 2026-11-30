@@ -165,14 +165,7 @@ const TeamMemberCard: FC<TeamMemberCardProps> = ({ member, active, sprintName, e
 								<strong style={{ color: 'var(--vscode-foreground)', fontWeight: 600 }}>{completedHours}h</strong> / {totalHours}h · {userStoriesCount} {userStoriesCount === 1 ? 'story' : 'stories'}
 							</span>
 						</div>
-						<div
-							role="progressbar"
-							aria-label={`${member.name}: hours completed in ${sprintName}`}
-							aria-valuemin={0}
-							aria-valuemax={100}
-							aria-valuenow={percentage}
-							style={{ marginTop: '8px', height: '6px', borderRadius: '3px', backgroundColor: 'var(--vscode-panel-border)', overflow: 'hidden' }}
-						>
+						<div role="progressbar" aria-label={`${member.name}: hours completed in ${sprintName}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} style={{ marginTop: '8px', height: '6px', borderRadius: '3px', backgroundColor: 'var(--vscode-panel-border)', overflow: 'hidden' }}>
 							<div style={{ height: '100%', width: `${Math.min(100, Math.max(0, percentage))}%`, backgroundColor: color, borderRadius: '3px', transition: 'width 0.6s ease' }} />
 						</div>
 					</>

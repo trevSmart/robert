@@ -1,10 +1,13 @@
 import { FC, useState } from 'react';
+import type { SegmentOption } from '../common/SegmentedControl';
 import Avatar from '../common/Avatar';
 import SegmentedControl from '../common/SegmentedControl';
 import Select from '../common/Select';
 import TeamMemberCard from './team/TeamMemberCard';
+import TeamMemberList from './team/TeamMemberList';
 import TeamMemberDetail from './team/TeamMemberDetail';
 import { isTeamViewMode, progressColor, type TeamViewMode } from './team/teamShared';
+import { CompactGridIcon, DetailedCardsIcon, ListIcon } from './team/TeamViewIcons';
 import { useTeamMemberExtras } from './team/useTeamMemberExtras';
 
 export interface TeamMember {
@@ -39,17 +42,15 @@ export interface TeamSectionProps {
 	iterations: Iteration[];
 	currentIterationName: string | null;
 	otherMembersLoading: boolean;
-	/** Compact avatar grid or larger cards with each member's details. */
-	viewMode: TeamViewMode;
-	onViewModeChange: (mode: TeamViewMode) => void;
 }
 
-const VIEW_MODE_OPTIONS = [
-	{ value: 'compact', label: 'Compact', title: 'Compact grid: avatar and progress of each member' },
-	{ value: 'detailed', label: 'Detailed', title: 'Larger cards with each member\'s details and hours over the last sprints' }
+const VIEW_MODE_OPTIONS: SegmentOption[] = [
+	{ value: 'compact', label: '', iconElement: <CompactGridIcon />, title: 'Compact grid' },
+	{ value: 'detailed', label: '', iconElement: <DetailedCardsIcon />, title: 'Detailed cards' },
+	{ value: 'list', label: '', iconElement: <ListIcon />, title: 'List' }
 ];
 
-const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading, viewMode, onViewModeChange }) => {
+const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading }) => {
 	// Filter past iterations for dropdown
 	const pastIterations = iterations
 		.filter(it => {
@@ -68,6 +69,9 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 
 	// State for team member detail view
 	const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
+	// Layout of the members. Not persisted: entering the Team view always shows the compact grid
+	// (the state lives here, so it is kept while opening a member's detail and coming back).
+	const [viewMode, setViewMode] = useState<TeamViewMode>('compact');
 
 	const handleMemberClick = (member: TeamMember) => {
 		setSelectedTeamMember(member);
@@ -191,7 +195,7 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 									options={VIEW_MODE_OPTIONS}
 									value={viewMode}
 									onChange={value => {
-										if (isTeamViewMode(value)) onViewModeChange(value);
+										if (isTeamViewMode(value)) setViewMode(value);
 									}}
 								/>
 								<Select ariaLabel="Sprint" value={selectedTeamIteration} options={[{ value: 'current', label: `${currentIterationName || 'Current Sprint'} (current)` }, ...pastIterations.map(it => ({ value: it.objectId, label: it.name }))]} onChange={onTeamIterationChange} />
@@ -247,84 +251,88 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 										>
 											Collaborating in {selectedSprintName}
 										</h4>
-										<div style={gridStyle}>
-											{activeMembers.map(member => {
-												if (detailed) {
-													return <TeamMemberCard key={member.name} member={member} active={true} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
-												}
-												const percentage = member.progress.percentage;
+										{viewMode === 'list' ? (
+											<TeamMemberList members={activeMembers} active={true} sprintName={selectedSprintName} onClick={handleMemberClick} />
+										) : (
+											<div style={gridStyle}>
+												{activeMembers.map(member => {
+													if (detailed) {
+														return <TeamMemberCard key={member.name} member={member} active={true} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
+													}
+													const percentage = member.progress.percentage;
 
-												return (
-													<div
-														key={member.name}
-														onClick={() => handleMemberClick(member)}
-														style={{
-															backgroundColor: 'var(--vscode-editor-background)',
-															border: '1px solid var(--vscode-panel-border)',
-															borderRadius: '8px',
-															padding: '12px',
-															display: 'flex',
-															flexDirection: 'column',
-															alignItems: 'center',
-															textAlign: 'center',
-															cursor: 'pointer',
-															transition: 'box-shadow 0.2s ease'
-														}}
-														onMouseEnter={e => {
-															e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.1)';
-														}}
-														onMouseLeave={e => {
-															e.currentTarget.style.boxShadow = 'none';
-														}}
-													>
-														{/* Avatar with Progress Ring */}
-														<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor(percentage)} />
+													return (
+														<div
+															key={member.name}
+															onClick={() => handleMemberClick(member)}
+															style={{
+																backgroundColor: 'var(--vscode-editor-background)',
+																border: '1px solid var(--vscode-panel-border)',
+																borderRadius: '8px',
+																padding: '12px',
+																display: 'flex',
+																flexDirection: 'column',
+																alignItems: 'center',
+																textAlign: 'center',
+																cursor: 'pointer',
+																transition: 'box-shadow 0.2s ease'
+															}}
+															onMouseEnter={e => {
+																e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.1)';
+															}}
+															onMouseLeave={e => {
+																e.currentTarget.style.boxShadow = 'none';
+															}}
+														>
+															{/* Avatar with Progress Ring */}
+															<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor(percentage)} />
 
-														{/* Member Info */}
-														<div style={{ width: '100%', minWidth: 0 }}>
-															<div
-																style={{
-																	marginBottom: '6px',
-																	marginTop: '8px'
-																}}
-															>
-																<h4
-																	style={{
-																		margin: '0 0 2px 0',
-																		color: 'var(--vscode-foreground)',
-																		fontSize: '13px',
-																		fontWeight: '300',
-																		overflow: 'hidden',
-																		textOverflow: 'ellipsis',
-																		whiteSpace: 'nowrap'
-																	}}
-																>
-																	{member.name}
-																</h4>
+															{/* Member Info */}
+															<div style={{ width: '100%', minWidth: 0 }}>
 																<div
 																	style={{
-																		fontSize: '12px',
-																		color: 'var(--vscode-descriptionForeground)',
-																		marginTop: '4px'
+																		marginBottom: '6px',
+																		marginTop: '8px'
 																	}}
 																>
-																	{percentage}% complete
-																</div>
-																<div
-																	style={{
-																		fontSize: '10px',
-																		color: 'var(--vscode-descriptionForeground)',
-																		marginTop: '2px'
-																	}}
-																>
-																	{member.progress.completedHours}h / {member.progress.totalHours}h
+																	<h4
+																		style={{
+																			margin: '0 0 2px 0',
+																			color: 'var(--vscode-foreground)',
+																			fontSize: '13px',
+																			fontWeight: '300',
+																			overflow: 'hidden',
+																			textOverflow: 'ellipsis',
+																			whiteSpace: 'nowrap'
+																		}}
+																	>
+																		{member.name}
+																	</h4>
+																	<div
+																		style={{
+																			fontSize: '12px',
+																			color: 'var(--vscode-descriptionForeground)',
+																			marginTop: '4px'
+																		}}
+																	>
+																		{percentage}% complete
+																	</div>
+																	<div
+																		style={{
+																			fontSize: '10px',
+																			color: 'var(--vscode-descriptionForeground)',
+																			marginTop: '2px'
+																		}}
+																	>
+																		{member.progress.completedHours}h / {member.progress.totalHours}h
+																	</div>
 																</div>
 															</div>
 														</div>
-													</div>
-												);
-											})}
-										</div>
+													);
+												})}
+											</div>
+										)}
 									</div>
 								)}
 
@@ -367,6 +375,8 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 												/>
 												<span style={{ fontSize: '12px' }}>Loading other team members…</span>
 											</div>
+										) : viewMode === 'list' ? (
+											<TeamMemberList members={inactiveMembers} active={false} sprintName={selectedSprintName} onClick={handleMemberClick} />
 										) : (
 											<div style={gridStyle}>
 												{inactiveMembers.map(member => {

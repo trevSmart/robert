@@ -15,9 +15,9 @@ export function progressColor(pct: number): string {
 	return 'var(--vscode-charts-red, #f44336)';
 }
 
-/** The two layouts of the Team view: the compact avatar grid or the larger cards with each member's details. */
-export type TeamViewMode = 'compact' | 'detailed';
+/** The layouts of the Team view: the compact avatar grid, larger cards with each member's details, or a list with progress bars. */
+export type TeamViewMode = 'compact' | 'detailed' | 'list';
 
 export function isTeamViewMode(value: unknown): value is TeamViewMode {
-	return value === 'compact' || value === 'detailed';
+	return value === 'compact' || value === 'detailed' || value === 'list';
 }

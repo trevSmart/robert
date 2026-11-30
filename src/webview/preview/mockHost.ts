@@ -17,7 +17,6 @@ type Message = Record<string, unknown> & { command?: string };
 const REPLY_DELAY_MS = 180;
 
 let activeProject: string | null = null;
-let teamViewMode = 'compact';
 let savedState: unknown;
 const recentlyViewed = [...RECENTLY_VIEWED];
 const favorites = [...FAVORITES];
@@ -186,12 +185,6 @@ function handle(message: Message): void {
 			reply({ command: 'teamMembersOtherLoaded', teamMembers: members.filter(member => member.progress.userStoriesCount === 0), iterationId: message.iterationId }, REPLY_DELAY_MS * 2);
 			return;
 		}
-		case 'getTeamViewMode':
-			reply({ type: 'teamViewModeLoaded', mode: teamViewMode }, 0);
-			return;
-		case 'setTeamViewMode':
-			teamViewMode = String(message.mode);
-			return;
 		case 'getTeamMemberInfo':
 			reply({ type: 'teamMemberInfoLoaded', name: message.name, ...memberInfo(String(message.name ?? '')) });
 			return;

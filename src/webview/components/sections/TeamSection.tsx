@@ -1,7 +1,11 @@
 import { FC, useState } from 'react';
 import Avatar from '../common/Avatar';
+import SegmentedControl from '../common/SegmentedControl';
 import Select from '../common/Select';
+import TeamMemberCard from './team/TeamMemberCard';
 import TeamMemberDetail from './team/TeamMemberDetail';
+import { isTeamViewMode, progressColor, type TeamViewMode } from './team/teamShared';
+import { useTeamMemberExtras } from './team/useTeamMemberExtras';
 
 export interface TeamMember {
 	name: string;
@@ -35,9 +39,17 @@ export interface TeamSectionProps {
 	iterations: Iteration[];
 	currentIterationName: string | null;
 	otherMembersLoading: boolean;
+	/** Compact avatar grid or larger cards with each member's details. */
+	viewMode: TeamViewMode;
+	onViewModeChange: (mode: TeamViewMode) => void;
 }
 
-const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading }) => {
+const VIEW_MODE_OPTIONS = [
+	{ value: 'compact', label: 'Compact', title: 'Compact grid: avatar and progress of each member' },
+	{ value: 'detailed', label: 'Detailed', title: 'Larger cards with each member\'s details and hours over the last sprints' }
+];
+
+const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading, viewMode, onViewModeChange }) => {
 	// Filter past iterations for dropdown
 	const pastIterations = iterations
 		.filter(it => {
@@ -79,6 +91,18 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 		const hasHours = m.progress.totalHours > 0;
 		return !hasStories && !hasHours;
 	});
+
+	// Identity and hours history for the detailed cards, loaded only in that layout.
+	const extras = useTeamMemberExtras(
+		[...activeMembers, ...inactiveMembers].map(m => m.name),
+		viewMode === 'detailed' && !teamMembersLoading && !selectedTeamMember
+	);
+	const detailed = viewMode === 'detailed';
+	const gridStyle = {
+		display: 'grid',
+		gridTemplateColumns: detailed ? 'repeat(auto-fill, minmax(280px, 1fr))' : 'repeat(auto-fill, minmax(140px, 1fr))',
+		gap: '12px'
+	};
 
 	// Show detail view if a team member is selected
 	if (selectedTeamMember) {
@@ -145,6 +169,8 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 								display: 'flex',
 								justifyContent: 'space-between',
 								alignItems: 'center',
+								flexWrap: 'wrap',
+								gap: '8px',
 								marginBottom: '16px'
 							}}
 						>
@@ -158,7 +184,18 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 							>
 								Team Members
 							</h3>
-							<Select ariaLabel="Sprint" value={selectedTeamIteration} options={[{ value: 'current', label: `${currentIterationName || 'Current Sprint'} (current)` }, ...pastIterations.map(it => ({ value: it.objectId, label: it.name }))]} onChange={onTeamIterationChange} />
+							<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+								<SegmentedControl
+									compact
+									ariaLabel="Team layout"
+									options={VIEW_MODE_OPTIONS}
+									value={viewMode}
+									onChange={value => {
+										if (isTeamViewMode(value)) onViewModeChange(value);
+									}}
+								/>
+								<Select ariaLabel="Sprint" value={selectedTeamIteration} options={[{ value: 'current', label: `${currentIterationName || 'Current Sprint'} (current)` }, ...pastIterations.map(it => ({ value: it.objectId, label: it.name }))]} onChange={onTeamIterationChange} />
+							</div>
 						</div>
 
 						{teamMembersError && (
@@ -210,16 +247,12 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 										>
 											Collaborating in {selectedSprintName}
 										</h4>
-										<div
-											style={{
-												display: 'grid',
-												gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-												gap: '12px'
-											}}
-										>
+										<div style={gridStyle}>
 											{activeMembers.map(member => {
+												if (detailed) {
+													return <TeamMemberCard key={member.name} member={member} active={true} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
+												}
 												const percentage = member.progress.percentage;
-												const progressColor = percentage >= 75 ? 'var(--vscode-charts-green, #4caf50)' : percentage >= 50 ? 'var(--vscode-charts-orange, #ff9800)' : percentage >= 25 ? 'var(--vscode-charts-yellow, #ffc107)' : 'var(--vscode-charts-red, #f44336)';
 
 												return (
 													<div
@@ -245,7 +278,7 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 														}}
 													>
 														{/* Avatar with Progress Ring */}
-														<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor} />
+														<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor(percentage)} />
 
 														{/* Member Info */}
 														<div style={{ width: '100%', minWidth: 0 }}>
@@ -335,14 +368,11 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 												<span style={{ fontSize: '12px' }}>Loading other team members…</span>
 											</div>
 										) : (
-											<div
-												style={{
-													display: 'grid',
-													gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-													gap: '12px'
-												}}
-											>
+											<div style={gridStyle}>
 												{inactiveMembers.map(member => {
+													if (detailed) {
+														return <TeamMemberCard key={member.name} member={member} active={false} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
+													}
 													return (
 														<div
 															key={member.name}

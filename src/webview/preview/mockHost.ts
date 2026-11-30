@@ -17,6 +17,7 @@ type Message = Record<string, unknown> & { command?: string };
 const REPLY_DELAY_MS = 180;
 
 let activeProject: string | null = null;
+let teamViewMode = 'compact';
 let savedState: unknown;
 const recentlyViewed = [...RECENTLY_VIEWED];
 const favorites = [...FAVORITES];
@@ -57,6 +58,35 @@ function teamMembers(iterationId: unknown) {
 			progress: { completedHours, totalHours, percentage: totalHours ? Math.round((completedHours / totalHours) * 100) : 0, source: 'preview', userStoriesCount: own.length }
 		};
 	});
+}
+
+function memberInfo(name: string) {
+	const handle = name
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLowerCase()
+		.replace(/\s+/g, '.');
+	return { userName: handle ? `${handle}@example.com` : null, emailAddress: handle ? `${handle}@example.org` : null };
+}
+
+/** Like the host: the member's assigned hours in each sprint that has ended, oldest first. */
+function memberHoursHistory(name: string) {
+	const today = new Date();
+	today.setHours(23, 59, 59, 999);
+	return [...ITERATIONS]
+		.filter(iteration => new Date(iteration.endDate) <= today)
+		.sort((a, b) => new Date(a.endDate).getTime() - new Date(b.endDate).getTime())
+		.map(iteration => {
+			const stories = USER_STORIES.filter(story => storyIterationRef(story) === iteration._ref);
+			const own = stories.filter(story => story.owner === name);
+			return {
+				iterationName: iteration.name,
+				totalHours: own.reduce((sum, story) => sum + story.taskEstimateTotal, 0),
+				completedHours: own.filter(story => story.scheduleState === 'Completed' || story.scheduleState === 'Accepted').reduce((sum, story) => sum + story.taskEstimateTotal, 0),
+				sprintTotalHours: stories.reduce((sum, story) => sum + story.taskEstimateTotal, 0),
+				userStoriesCount: own.length
+			};
+		});
 }
 
 function velocity() {
@@ -156,6 +186,18 @@ function handle(message: Message): void {
 			reply({ command: 'teamMembersOtherLoaded', teamMembers: members.filter(member => member.progress.userStoriesCount === 0), iterationId: message.iterationId }, REPLY_DELAY_MS * 2);
 			return;
 		}
+		case 'getTeamViewMode':
+			reply({ type: 'teamViewModeLoaded', mode: teamViewMode }, 0);
+			return;
+		case 'setTeamViewMode':
+			teamViewMode = String(message.mode);
+			return;
+		case 'getTeamMemberInfo':
+			reply({ type: 'teamMemberInfoLoaded', name: message.name, ...memberInfo(String(message.name ?? '')) });
+			return;
+		case 'getMemberHoursHistory':
+			reply({ type: 'memberHoursHistoryLoaded', name: message.name, history: memberHoursHistory(String(message.name ?? '')) }, REPLY_DELAY_MS * 2);
+			return;
 		case 'loadVelocityData':
 			reply({ command: 'velocityDataLoaded', velocityData: velocity() });
 			return;

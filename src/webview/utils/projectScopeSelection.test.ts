@@ -28,4 +28,8 @@ describe('projectScopeSelection', () => {
 		expect(triggerLabel({ ...scope, active: ['ABC'] }).label).toBe('ABC');
 		expect(triggerLabel({ ...scope, active: ['XYZ', 'DSS'] }).markers).toEqual(['XYZ', 'DSS']);
 	});
+
+	it('names the only configured project instead of "All projects"', () => {
+		expect(triggerLabel({ projects: ['DSS'], active: null })).toEqual({ label: 'DSS', title: 'Project: DSS', markers: ['DSS'] });
+	});
 });

@@ -4,10 +4,12 @@ import styled, { css, keyframes } from 'styled-components';
 import { ProjectMarker, ProjectMarkerStack } from './ProjectChip';
 import { getProjectColors, setProjectColorAssignments, setProjectColorOverrides } from '../../utils/projectColors';
 import ProjectCustomizeDialog from './ProjectCustomizeDialog';
+import Checkbox from './Checkbox';
 import { isLightTheme } from '../../utils/themeColors';
 import { menuPlacement, moveActiveIndex, type MenuPlacement } from '../../utils/selectNavigation';
 import { commitSelection, resolvedProjects, sameProjectSelection, triggerLabel } from '../../utils/projectScopeSelection';
 import { PROJECT_SELECTOR_CEILING, PROJECT_SELECTOR_FLOOR, projectSelectorMaxWidth } from '../../utils/projectSelectorWidth';
+import { setProjectsInView } from '../../utils/projectsInView';
 
 /** Configured projects (comma-separated project setting) and the subset selected; null = all. */
 export interface ProjectScope {
@@ -43,6 +45,7 @@ export function readProjectScope(message: { projects?: unknown; active?: unknown
 	};
 	setProjectColorAssignments(scope.colors);
 	setProjectColorOverrides(scope.customColors);
+	setProjectsInView(scope);
 	return scope;
 }
 
@@ -69,8 +72,8 @@ function focusAdjacent(from: HTMLElement, direction: 1 | -1): void {
 }
 
 /** Full width of the trigger, including a label that the on-screen cap currently clips. */
-function measureFullTriggerWidth(trigger: HTMLButtonElement): number {
-	const clone = trigger.cloneNode(true) as HTMLButtonElement;
+function measureFullTriggerWidth(trigger: HTMLElement): number {
+	const clone = trigger.cloneNode(true) as HTMLElement;
 	clone.removeAttribute('id');
 	clone.setAttribute('aria-hidden', 'true');
 	clone.style.position = 'fixed';
@@ -135,6 +138,24 @@ const Trigger = styled.button<{ $open: boolean }>`
 	&:focus-visible {
 		outline: 1px solid var(--vscode-focusBorder);
 	}
+`;
+
+/** The only configured project: same look as the trigger, nothing to open. */
+const SingleProject = styled.div`
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	height: 26px;
+	box-sizing: border-box;
+	padding: 0 10px 0 9px;
+	font-size: 12.4px;
+	font-weight: 600;
+	white-space: nowrap;
+	border-radius: 6px;
+	color: var(--vscode-foreground);
+	border: 1px solid var(--vscode-dropdown-border);
+	cursor: default;
 `;
 
 const TriggerLabel = styled.span`
@@ -235,13 +256,6 @@ const Divider = styled.li`
 	list-style: none;
 `;
 
-const Checkbox = styled.input`
-	flex: none;
-	margin: 0;
-	cursor: pointer;
-	accent-color: var(--vscode-focusBorder);
-`;
-
 function CustomizeIcon() {
 	return (
 		<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
@@ -260,8 +274,9 @@ function ChevronDownIcon() {
 }
 
 /**
- * Project selector of the navigation bar. Shown only when several projects are configured.
- * The menu keeps checkboxes open until it closes, then applies the combination once.
+ * Project selector of the navigation bar. With one configured project it only names it (there is
+ * nothing to choose); with several, the menu keeps checkboxes open until it closes, then applies
+ * the combination once. Nothing shows when no project is configured (Jira: the whole site).
  */
 const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onChange }) => {
 	const [customizing, setCustomizing] = useState(false);
@@ -276,6 +291,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 	const [draft, setDraft] = useState<string[]>([]);
 	const [maxWidth, setMaxWidth] = useState(PROJECT_SELECTOR_FLOOR);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const singleRef = useRef<HTMLDivElement>(null);
 	const menuRef = useRef<HTMLUListElement>(null);
 	const allCheckboxRef = useRef<HTMLInputElement>(null);
 	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -370,24 +386,18 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 	const draftAll = draft.length >= allCount;
 	const draftSome = draft.length > 0 && draft.length < allCount;
 
-	useEffect(() => {
-		const input = allCheckboxRef.current;
-		if (!input) return;
-		input.indeterminate = draftSome;
-	}, [draftSome, expanded]);
-
 	const { label, title, markers } = triggerLabel(scope);
 	const markerKey = markers.join('\0');
 
 	// Grow into leftover bar space so a long project name stays readable, without
 	// taking the room the tabs need to stay visible.
 	useLayoutEffect(() => {
-		const trigger = triggerRef.current;
+		const trigger = triggerRef.current ?? singleRef.current;
 		if (!trigger) return;
 		let cancelled = false;
 		const apply = () => {
 			if (cancelled) return;
-			const current = triggerRef.current;
+			const current = triggerRef.current ?? singleRef.current;
 			if (!current) return;
 			const desired = measureFullTriggerWidth(current);
 			if (desired <= 0) return;
@@ -415,12 +425,25 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 		};
 	}, [label, markerKey]);
 
-	if (scope.projects.length < 2) {
+	if (!scope.projects.length) {
 		return null;
 	}
 	const selected = resolvedProjects(scope);
 	const tintProject = selected.length === 1 ? selected[0] : null;
 	const tint = tintProject ? getProjectColors(tintProject) : null;
+
+	if (scope.projects.length === 1) {
+		const project = scope.projects[0];
+		const colors = getProjectColors(project);
+		return (
+			<div style={{ display: 'flex', alignItems: 'center', flex: '0 0 auto', padding: '0 8px', minWidth: 0 }}>
+				<SingleProject ref={singleRef} title={title} style={{ maxWidth, backgroundColor: colors.strongBackground, borderColor: colors.strongBorder }}>
+					<ProjectMarker project={project} size={10} />
+					<TriggerLabel>{label}</TriggerLabel>
+				</SingleProject>
+			</div>
+		);
+	}
 
 	const toggleProject = (project: string) => {
 		setDraft(current => {
@@ -503,8 +526,8 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 						ref={allCheckboxRef}
 						id={allCheckboxId}
 						data-project-option=""
-						type="checkbox"
 						checked={draftAll}
+						indeterminate={draftSome}
 						aria-label="All projects"
 						onClick={event => event.stopPropagation()}
 						onChange={selectAll}
@@ -526,7 +549,6 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 						<Row key={project} onMouseDown={event => event.preventDefault()} onClick={() => toggleProject(project)}>
 							<Checkbox
 								data-project-option=""
-								type="checkbox"
 								checked={checked}
 								aria-label={project}
 								onClick={event => event.stopPropagation()}

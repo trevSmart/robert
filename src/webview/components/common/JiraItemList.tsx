@@ -2,6 +2,7 @@ import { FC, ReactNode, useState } from 'react';
 import { themeColors } from '../../utils/themeColors';
 import EntityTypeBadge from './EntityTypeBadge';
 import ProjectChip from './ProjectChip';
+import { projectWorthShowing, useSoleProject } from '../../utils/projectsInView';
 import type { JiraItemRef } from '../../../types/jira';
 
 interface RowAction<T extends JiraItemRef> {
@@ -33,6 +34,8 @@ export const CodiconSpan: FC<{ name: string }> = ({ name }) => (
 
 function JiraItemList<T extends JiraItemRef>({ title, titleIcon, items, onItemClick, rowAction }: JiraItemListProps<T>) {
 	const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+	// With one project in view only a record of another project names its project.
+	const soleProject = useSoleProject();
 
 	if (items.length === 0) return null;
 
@@ -84,6 +87,7 @@ function JiraItemList<T extends JiraItemRef>({ title, titleIcon, items, onItemCl
 								</span>
 							) : (
 								<>
+									{projectWorthShowing(item.project, soleProject) && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											fontSize: '12.5px',
@@ -94,7 +98,6 @@ function JiraItemList<T extends JiraItemRef>({ title, titleIcon, items, onItemCl
 									>
 										{item.formattedId}
 									</span>
-									{item.project && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											flex: 1,

@@ -6,6 +6,8 @@ import type { UserStory } from '../../../types/jira';
 import { logDebug } from '../../utils/vscodeApi';
 import { compareIterationsByStart } from '../../utils/iterationSort';
 import ProjectChip from './ProjectChip';
+import Checkbox from './Checkbox';
+import { useSoleProject } from '../../utils/projectsInView';
 import { groupIterationsByProject } from '../../utils/iterationGroups';
 
 interface Iteration {
@@ -771,7 +773,9 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	const orderedIterations = [...currentMonthIterations].sort(compareIterationsByStart);
 	// With sprints of several projects in the month, the legend groups them under each project's chip.
 	const legendGroups = groupIterationsByProject(orderedIterations);
-	const showLegendGroups = legendGroups.length > 1;
+	// One project in view: its sprints need no project headings, whatever other projects share them.
+	const soleProject = useSoleProject();
+	const showLegendGroups = soleProject === null && legendGroups.length > 1;
 	// Narrower bars when the groups share the row.
 	const legendBarWidth = showLegendGroups ? 110 : 140;
 
@@ -2114,7 +2118,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 								marginTop: '8px'
 							}}
 						>
-							<input type="checkbox" id="isPublicCheckbox" checked={modalForm.isPublic} onChange={e => setModalForm(f => ({ ...f, isPublic: e.target.checked }))} style={{ cursor: 'pointer' }} />
+							<Checkbox id="isPublicCheckbox" checked={modalForm.isPublic} onChange={e => setModalForm(f => ({ ...f, isPublic: e.target.checked }))} />
 							<label
 								htmlFor="isPublicCheckbox"
 								style={{

@@ -5,6 +5,7 @@ import { useTableSort, type SortConfig } from '../../hooks/useTableSort';
 import { useColumnResize } from '../../hooks/useColumnResize';
 import { AvatarWithName } from './Avatar';
 import { ProjectChips } from './ProjectChip';
+import { needsProjectColumn, useSoleProject } from '../../utils/projectsInView';
 
 // Icon components
 const TasksIcon = () => (
@@ -80,7 +81,7 @@ interface UserStoriesTableProps {
 	loadingMore?: boolean;
 }
 
-const COLUMN_KEYS = ['formattedId', 'project', 'name', 'assignee', 'scheduleState', 'taskEstimateTotal', 'timeSpent', 'items'] as const;
+const COLUMN_KEYS = ['project', 'formattedId', 'name', 'assignee', 'scheduleState', 'taskEstimateTotal', 'timeSpent', 'items'] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
 
 const INITIAL_WIDTHS: Record<ColumnKey, number> = {
@@ -99,7 +100,13 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 	// Initialize sorting with default sort by formattedId descending
 	const { sortedItems, sortConfig, requestSort } = useTableSort<UserStory>(userStories, { key: 'formattedId', direction: 'desc' });
 	const { columnWidths, startResize } = useColumnResize(INITIAL_WIDTHS);
-	const totalColumnWidth = Object.values(columnWidths).reduce((sum, width) => sum + width, 0);
+	// With one project in view every row would repeat it: the column only shows for several.
+	const soleProject = useSoleProject();
+	const showProject = needsProjectColumn(
+		userStories.map(userStory => userStory.project),
+		soleProject
+	);
+	const totalColumnWidth = COLUMN_KEYS.reduce((sum, key) => (key === 'project' && !showProject ? sum : sum + columnWidths[key]), 0);
 	const getColumnPercent = (key: ColumnKey) => (totalColumnWidth > 0 ? (columnWidths[key] / totalColumnWidth) * 100 : 0);
 
 	const ResizeHandle: React.FC<{ colKey: ColumnKey }> = ({ colKey }) => (
@@ -346,8 +353,8 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 					}}
 				>
 					<colgroup>
+						{showProject && <col style={{ width: `${getColumnPercent('project')}%` }} />}
 						<col style={{ width: `${getColumnPercent('formattedId')}%` }} />
-						<col style={{ width: `${getColumnPercent('project')}%` }} />
 						<col style={{ width: `${getColumnPercent('name')}%` }} />
 						<col style={{ width: `${getColumnPercent('assignee')}%` }} />
 						<col style={{ width: `${getColumnPercent('scheduleState')}%` }} />
@@ -362,8 +369,8 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 								color: themeColors.titleBarActiveForeground
 							}}
 						>
+							{showProject && <SortableHeader label="Project" sortKey="project" colKey="project" />}
 							<SortableHeader label="ID" sortKey="formattedId" colKey="formattedId" />
-							<SortableHeader label="Project" sortKey="project" colKey="project" />
 							<SortableHeader label="Name" sortKey="name" colKey="name" />
 							<SortableHeader label="Assigned To" sortKey="assignee" colKey="assignee" />
 							<SortableHeader label="State" sortKey="scheduleState" colKey="scheduleState" />
@@ -411,6 +418,19 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 									}
 								}}
 							>
+								{showProject && (
+									<td
+										style={{
+											padding: '10px 12px',
+											fontWeight: '300',
+											overflow: 'hidden',
+											whiteSpace: 'nowrap',
+											textOverflow: 'ellipsis'
+										}}
+									>
+										<ProjectChips projects={[userStory.project]} />
+									</td>
+								)}
 								<td
 									style={{
 										padding: '10px 12px',
@@ -422,17 +442,6 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 									}}
 								>
 									{userStory.formattedId}
-								</td>
-								<td
-									style={{
-										padding: '10px 12px',
-										fontWeight: '300',
-										overflow: 'hidden',
-										whiteSpace: 'nowrap',
-										textOverflow: 'ellipsis'
-									}}
-								>
-									<ProjectChips projects={[userStory.project]} />
 								</td>
 								<td
 									style={{
@@ -550,6 +559,8 @@ interface IterationsTableProps {
 }
 
 export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, loading = false, error, onIterationSelected, selectedIteration }) => {
+	const soleProject = useSoleProject();
+	const showProject = needsProjectColumn(iterations.map(iterationProjects), soleProject);
 	const yearGroupBackground = `color-mix(in srgb, ${themeColors.titleBarActiveBackground} 55%, ${themeColors.background})`;
 
 	// Function to check if iteration corresponds to current day
@@ -676,6 +687,19 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 									width: '20px'
 								}}
 							></th>
+							{showProject && (
+								<th
+									style={{
+										padding: '10px 12px',
+										textAlign: 'left',
+										borderBottom: `1px solid ${themeColors.panelBorder}`,
+										fontWeight: '600',
+										width: '90px'
+									}}
+								>
+									Project
+								</th>
+							)}
 							<th
 								style={{
 									padding: '10px 12px',
@@ -687,17 +711,6 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 								}}
 							>
 								Name
-							</th>
-							<th
-								style={{
-									padding: '10px 12px',
-									textAlign: 'left',
-									borderBottom: `1px solid ${themeColors.panelBorder}`,
-									fontWeight: '600',
-									width: '90px'
-								}}
-							>
-								Project
 							</th>
 							<th
 								style={{
@@ -750,7 +763,7 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 												}}
 											/>
 											<td
-												colSpan={5}
+												colSpan={showProject ? 5 : 4}
 												style={{
 													padding: '10px 12px',
 													fontWeight: '600',
@@ -824,6 +837,21 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 												</div>
 											)}
 										</td>
+										{showProject && (
+											<td
+												style={{
+													padding: '10px 12px',
+													fontWeight: '300',
+													color: isFutureIteration(iteration) ? themeColors.descriptionForeground : undefined,
+													overflow: 'hidden',
+													textOverflow: 'ellipsis',
+													whiteSpace: 'nowrap',
+													maxWidth: '160px'
+												}}
+											>
+												<ProjectChips projects={iterationProjects(iteration)} />
+											</td>
+										)}
 										<td
 											style={{
 												padding: '10px 12px',
@@ -833,19 +861,6 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 											}}
 										>
 											{iteration.name}
-										</td>
-										<td
-											style={{
-												padding: '10px 12px',
-												fontWeight: '300',
-												color: isFutureIteration(iteration) ? themeColors.descriptionForeground : undefined,
-												overflow: 'hidden',
-												textOverflow: 'ellipsis',
-												whiteSpace: 'nowrap',
-												maxWidth: '160px'
-											}}
-										>
-											<ProjectChips projects={iterationProjects(iteration)} />
 										</td>
 										<td
 											style={{

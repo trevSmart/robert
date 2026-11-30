@@ -26,13 +26,14 @@ export function commitSelection(draft: string[], configured: string[]): string[]
 
 export function triggerLabel(scope: ProjectScope): { label: string; title: string; markers: string[] } {
 	const selected = resolvedProjects(scope);
-	const all = selected.length >= scope.projects.length;
-	if (all) {
-		return { label: 'All projects', title: `All projects (${scope.projects.join(', ')})`, markers: scope.projects };
-	}
+	// One project (picked, or the only one configured) is named, never "All projects".
 	if (selected.length === 1) {
 		const project = selected[0];
 		return { label: project, title: `Project: ${project}`, markers: [project] };
+	}
+	const all = selected.length >= scope.projects.length;
+	if (all) {
+		return { label: 'All projects', title: `All projects (${scope.projects.join(', ')})`, markers: scope.projects };
 	}
 	return { label: selected.join(', '), title: `Projects: ${selected.join(', ')}`, markers: selected };
 }

@@ -62,11 +62,7 @@ const SubTabsBar: FC<SubTabsBarProps> = ({ subTabs, activeSubTabId, onSubTabChan
 					title={tab.description}
 				>
 					{/* The active tab's icon takes its accent colour too; the label keeps the text colour. */}
-					{tab.icon && (
-						<span style={{ display: 'inline-flex', color: activeSubTabId === tab.id && tab.accentColor ? tab.accentColor : undefined, transition: 'color 0.15s ease' }}>
-							{tab.icon}
-						</span>
-					)}
+					{tab.icon && <span style={{ display: 'inline-flex', color: activeSubTabId === tab.id && tab.accentColor ? tab.accentColor : undefined, transition: 'color 0.15s ease' }}>{tab.icon}</span>}
 					<span>{tab.label}</span>
 				</button>
 			))}

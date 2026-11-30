@@ -656,7 +656,11 @@ function SettingRow({ field, pendingField, scope, singleScope, status, draft, mo
 				<RowNotes>
 					{readOnly && <Note>Only in User settings: it applies to every workspace. Showing the value in effect.</Note>}
 					{overriddenBy !== undefined && <Note $tone="warning">This workspace overrides it with: {formatValue(overriddenBy)}</Note>}
-					{modified && hasScopeValue && !hasOwnValue && <Note>Removed from {singleScope ? 'the settings' : `${SCOPE_LABEL[scope]} settings`} on Save: {formatValue(inherited.value)} ({inherited.source}) applies.</Note>}
+					{modified && hasScopeValue && !hasOwnValue && (
+						<Note>
+							Removed from {singleScope ? 'the settings' : `${SCOPE_LABEL[scope]} settings`} on Save: {formatValue(inherited.value)} ({inherited.source}) applies.
+						</Note>
+					)}
 					{changedElsewhere && <Note $tone="warning">Changed outside this dialog while you were editing (now: {formatValue(scopeValue)}). Saving keeps your change.</Note>}
 					<StatusNote status={status} />
 				</RowNotes>

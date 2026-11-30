@@ -4,6 +4,7 @@ import type { Attachment, JiraProject, JiraUser, JiraUserStory, GlobalSearchResu
 import { validateJiraConfiguration, clearUtilsCaches } from './utils';
 import { getJiraSettings, jiraRequest, searchIssues, projectJql, quoteJql } from './jiraClient';
 import { getActiveProjects, projectScopeKey } from '../provider/projectScope';
+import { resetSiteProjects, setSiteProjects, type SiteProject } from '../provider/siteProjects';
 import { clearIssueFieldsCache } from './jiraIssueFields';
 import { JIRA_FIELDS, bugTypesJqlList, isBugIssueType, isSubtaskIssueType, onJiraMetadataChanged, resetJiraMetadata, storyPointsOf, subtaskJql } from './jiraMetadata';
 import { setJiraBroadcaster, callJira } from './jiraCall';
@@ -382,6 +383,31 @@ export async function getProjects(query: Record<string, unknown> = {}, limit: nu
 	cacheMgr.set(cacheKey, projects, ttlFor('projects'));
 
 	return { projects, source: 'api', count: projects.length };
+}
+
+/** Upper bound on the site projects loaded for the selector (pages of 100). */
+export const SITE_PROJECTS_MAX = 1000;
+
+/** Every project of the Jira site (key and name), kept for the project selector when no key is configured. */
+export async function getSiteProjectList(): Promise<SiteProject[]> {
+	await ensureConfigured();
+	const projects: SiteProject[] = [];
+	let startAt = 0;
+	while (projects.length < SITE_PROJECTS_MAX) {
+		const page = startAt;
+		const response = await callJira(
+			() => jiraRequest<{ values?: Array<{ key: string; name: string }>; isLast?: boolean }>(`/rest/api/3/project/search?startAt=${page}&maxResults=100&orderBy=key`),
+			'Loading projects...'
+		);
+		const values = response.values ?? [];
+		if (!values.length) break;
+		projects.push(...values.map(value => ({ key: value.key, name: value.name })));
+		startAt += values.length;
+		if (response.isLast) break;
+	}
+	const result = projects.slice(0, SITE_PROJECTS_MAX);
+	setSiteProjects(result);
+	return result;
 }
 
 export async function getCurrentUser() {
@@ -904,6 +930,7 @@ export function clearAllJiraCaches(): void {
 		clearUtilsCaches();
 		resetJiraMetadata();
 		clearIssueFieldsCache();
+		resetSiteProjects();
 		errorHandler.logInfo('All Jira caches cleared', 'jiraServices.clearAllJiraCaches');
 	} catch (error) {
 		errorHandler.handleError(error instanceof Error ? error : new Error(String(error)), 'jiraServices.clearAllJiraCaches');

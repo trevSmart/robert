@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
-import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, setProviderBroadcaster, validateConfiguration } from './libs/provider';
+import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, loadSiteProjectsIfNeeded, setProviderBroadcaster, validateConfiguration } from './libs/provider';
 import { getProjectScopeState, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
 import { initProjectColors } from './libs/provider/projectColors';
 import { initProjectPresentation } from './libs/provider/projectPresentation';
@@ -339,7 +339,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 			// so the result can be injected directly into the initial HTML.
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES')]);
+			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), loadSiteProjectsIfNeeded()]);
 
 			if (iterationsResult?.iterations) {
 				this._preloadedData = {
@@ -840,6 +840,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 						return;
 					}
 					if (message.command === 'getProjectScope') {
+						await loadSiteProjectsIfNeeded();
 						await webview.postMessage({ command: 'projectScopeChanged', ...getProjectScopeState() });
 						return;
 					}

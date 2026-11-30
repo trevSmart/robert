@@ -20,7 +20,8 @@ import {
 	getProviderLabel,
 	getActiveProvider,
 	updateUserStoryEstimatedHours,
-	validateConfiguration
+	validateConfiguration,
+	loadSiteProjectsIfNeeded
 } from '../../libs/provider';
 import { HolidayService } from '../../libs/holidayService';
 import { SettingsManager } from '../../SettingsManager';
@@ -203,7 +204,7 @@ export class JiraMessageHandler {
 
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [iterationsResult, userResult, holidays] = await Promise.all([getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES')]);
+			const [iterationsResult, userResult, holidays] = await Promise.all([getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), loadSiteProjectsIfNeeded()]);
 
 			if (iterationsResult?.iterations) {
 				const collaborationEnabled = SettingsManager.getInstance().getSetting('collaborationEnabled');

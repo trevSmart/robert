@@ -19,10 +19,24 @@ export interface ProjectScope {
 	colors?: Record<string, number>;
 	/** Hex colour the user picked. Missing projects keep the palette colour. */
 	customColors?: Record<string, string>;
+	/** `site`: projects come from the whole Jira site instead of the setting. */
+	source?: 'configured' | 'site';
+	/** Display name of each project key (site mode only). */
+	names?: Record<string, string>;
+}
+
+function readNames(value: unknown): Record<string, string> {
+	const names: Record<string, string> = {};
+	if (value && typeof value === 'object') {
+		for (const [key, name] of Object.entries(value)) {
+			if (typeof name === 'string') names[key] = name;
+		}
+	}
+	return names;
 }
 
 /** Reads a `projectScopeChanged` / preload payload and registers its colours for the markers. */
-export function readProjectScope(message: { projects?: unknown; active?: unknown; colors?: unknown; customColors?: unknown }): ProjectScope {
+export function readProjectScope(message: { projects?: unknown; active?: unknown; colors?: unknown; customColors?: unknown; source?: unknown; names?: unknown }): ProjectScope {
 	const legacyActive = message.active;
 	let active: string[] | null = null;
 	if (legacyActive === null || legacyActive === undefined) {
@@ -41,7 +55,9 @@ export function readProjectScope(message: { projects?: unknown; active?: unknown
 		projects,
 		active,
 		colors: (message.colors ?? undefined) as ProjectScope['colors'],
-		customColors: (message.customColors ?? undefined) as ProjectScope['customColors']
+		customColors: (message.customColors ?? undefined) as ProjectScope['customColors'],
+		source: message.source === 'site' ? 'site' : 'configured',
+		names: readNames(message.names)
 	};
 	setProjectColorAssignments(scope.colors);
 	setProjectColorOverrides(scope.customColors);

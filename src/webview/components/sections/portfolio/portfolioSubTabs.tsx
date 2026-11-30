@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
 import type { SubTabConfig } from '../../common/SubTabsBar';
 import type { PortfolioViewType } from './types';
+import type { JiraEntityType } from '../../../../types/jira';
+import { getEntityTypeColors } from '../../../utils/themeColors';
 
 const SprintsIcon = ({ size = '18px' }: { size?: string }) => (
 	<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" style={{ width: size, height: size }}>
@@ -53,6 +54,14 @@ const portfolioSubTabsConfig: (SubTabConfig & { id: PortfolioViewType })[] = [
 	}
 ];
 
+/** Work item type of each sub-tab: its colour highlights the tab when active. */
+const SUB_TAB_ENTITY_TYPE: Record<PortfolioViewType, JiraEntityType> = {
+	bySprints: 'sprint',
+	allUserStories: 'userstory',
+	allDefects: 'defect'
+};
+
+/** Sub-tabs of Portfolio, coloured for the current theme. */
 export function getPortfolioSubTabs(): SubTabConfig[] {
-	return portfolioSubTabsConfig;
+	return portfolioSubTabsConfig.map(tab => ({ ...tab, accentColor: getEntityTypeColors(SUB_TAB_ENTITY_TYPE[tab.id]).foreground }));
 }

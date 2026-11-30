@@ -1726,7 +1726,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 											bottom: 1,
 											left: -(LEGEND_COLUMN_GAP / 2),
 											width: 0,
-											borderLeft: `1px solid ${lightTheme ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.32)'}`,
+											borderLeft: `1px solid ${lightTheme ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.2)'}`,
 											pointerEvents: 'none'
 										}}
 									/>

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.7.26
 
 ### Projects
 * Work with several projects at once: `robert.jiraProjectKey` and `robert.rallyProjectName` accept a comma-separated list (e.g. `DSS, ABC`); a single project works as before
@@ -75,6 +75,8 @@
 
 ### Dependencies
 * Routine Dependabot updates, including Electron 45.5, Vite 8.4, styled-components 6.7 and DOMPurify 3.5
+
+**Full Changelog**: https://github.com/trevSmart/robert/compare/0.6.9...0.7.26
 
 ## 0.6.9
 

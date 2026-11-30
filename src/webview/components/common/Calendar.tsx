@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { themeColors, isLightTheme } from '../../utils/themeColors';
 import type { Holiday, DayEvent, CustomCalendarEvent } from '../../../types/utils';
 import type { UserStory } from '../../../types/jira';
@@ -52,6 +52,21 @@ interface CalendarProps {
 }
 
 const PRESET_COLORS = ['#e05252', '#e07c52', '#e0c452', '#7bc67b', '#52a0e0', '#8a52e0', '#e052b8', '#808080'];
+
+/** Horizontal space between legend columns. The header rule sits in the middle of it. */
+const LEGEND_COLUMN_GAP = 20;
+
+/** Shows the header rule only on columns that continue the row, not on the first of each line. */
+function applyLegendHeaderRules(root: HTMLElement) {
+	const columns = [...root.querySelectorAll<HTMLElement>(':scope > [data-legend-group]')];
+	let previousTop: number | null = null;
+	for (const column of columns) {
+		const rule = column.querySelector<HTMLElement>('[data-legend-rule]');
+		const continuesRow = previousTop !== null && Math.abs(column.offsetTop - previousTop) <= 1;
+		if (rule) rule.style.opacity = continuesRow ? '1' : '0';
+		previousTop = column.offsetTop;
+	}
+}
 
 /** Iteration id from a user story, whether `iteration` is a string or a Rally/Jira ref object. */
 function extractIterationId(us: { iteration?: unknown } | null | undefined): string | null {
@@ -798,6 +813,21 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	// Preferred bar width. The column can shrink below it when several groups share a narrow row.
 	const legendBarMax = showLegendGroups ? 84 : 120;
 	const legendBarMin = 48;
+	const legendGroupKey = legendGroups.map(group => group.key).join('|');
+	const legendMounted = orderedIterations.length > 0;
+
+	// The rule between project headers depends on which columns share a row, so it is placed after layout.
+	useLayoutEffect(() => {
+		if (legendRef.current) applyLegendHeaderRules(legendRef.current);
+	}, [legendMounted, showLegendGroups, legendGroupKey]);
+
+	useEffect(() => {
+		const root = legendRef.current;
+		if (!root) return;
+		const observer = new ResizeObserver(() => applyLegendHeaderRules(root));
+		observer.observe(root);
+		return () => observer.disconnect();
+	}, [legendMounted]);
 
 	// Helper function to check if a day is an end date for any iteration in the month
 	const isSprintEndDay = (dayDate: Date) => {
@@ -1655,12 +1685,13 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 						// Several projects: one column per project group, side by side, wrapping when narrow.
 						// Columns size to their content. The gap stays wide enough to separate groups, and the
 						// bars shrink before a third group is pushed onto the next line.
-						gap: '16px 20px'
+						gap: `16px ${LEGEND_COLUMN_GAP}px`
 					}}
 				>
 					{legendGroups.map(group => (
 						<div
 							key={group.key || 'no-project'}
+							data-legend-group=""
 							style={{
 								display: 'grid',
 								// Groups size to their content but may shrink below it in a narrow view, so long sprint names ellipsize instead of overflowing.
@@ -1677,6 +1708,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 								<div
 									style={{
 										gridColumn: '1 / -1',
+										position: 'relative',
 										display: 'flex',
 										justifyContent: 'flex-end',
 										alignItems: 'center',
@@ -1685,6 +1717,19 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 										marginBottom: '1px'
 									}}
 								>
+									<span
+										data-legend-rule=""
+										aria-hidden
+										style={{
+											position: 'absolute',
+											top: 1,
+											bottom: 1,
+											left: -(LEGEND_COLUMN_GAP / 2),
+											width: 0,
+											borderLeft: `1px solid ${lightTheme ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.2)'}`,
+											pointerEvents: 'none'
+										}}
+									/>
 									{group.projects.length ? group.projects.map(project => <ProjectChip key={project} project={project} />) : <span style={{ fontSize: '11px', color: themeColors.descriptionForeground }}>No project</span>}
 								</div>
 							)}

@@ -487,6 +487,8 @@ interface Iteration {
 	endDate: string;
 	state: string;
 	project: string | null;
+	/** Jira: projects with stories in the sprint (a sprint can be shared). */
+	projects?: string[];
 	_ref: string;
 }
 
@@ -2855,7 +2857,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 													selectedTeamIteration={selectedTeamIteration}
 													onTeamIterationChange={setSelectedTeamIteration}
 													iterations={iterations}
-													currentIterationName={findCurrentIteration(iterations)?.name ?? null}
+													currentIteration={findCurrentIteration(iterations)}
 													otherMembersLoading={teamOtherLoading}
 												/>
 											)}
@@ -2900,7 +2902,9 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 														.map(it => ({
 															objectId: it.objectId,
 															name: it.name,
-															startDate: it.startDate
+															startDate: it.startDate,
+															project: it.project,
+															projects: it.projects
 														}))}
 													defectsBySeverity={defectsBySeverity}
 													defectsBySeverityLoading={defectsBySeverityLoading}

@@ -5,6 +5,7 @@ import type { AboutModel, CredentialFieldModel, SettingFieldModel, SettingsResul
 import { getVsCodeApi } from '../../utils/vscodeApi';
 import { getInputBorderColor, isLightTheme } from '../../utils/themeColors';
 import Select from '../common/Select';
+import SegmentedControl from '../common/SegmentedControl';
 
 /**
  * Robert's settings dialog, shared by the VS Code extension and the standalone app.
@@ -292,43 +293,6 @@ function InfoTip({ text, label }: { text: string; label: string }) {
 	);
 }
 
-const Segmented = styled.div`
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 2px;
-	padding: 2px;
-	border: 1px solid var(--vscode-widget-border);
-	border-radius: 6px;
-	background: var(--vscode-input-background);
-	max-width: 100%;
-`;
-
-const SegmentButton = styled.button<{ $active: boolean }>`
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	border: none;
-	border-radius: 4px;
-	padding: 5px 14px;
-	font-size: 12.4px;
-	font-family: inherit;
-	cursor: pointer;
-	font-weight: ${p => (p.$active ? 600 : 400)};
-	background: ${p => (p.$active ? 'var(--vscode-button-background)' : 'transparent')};
-	color: ${p => (p.$active ? 'var(--vscode-button-foreground)' : 'var(--vscode-foreground)')};
-	&:hover:not(:disabled) {
-		background: ${p => (p.$active ? 'var(--vscode-button-hoverBackground)' : 'var(--vscode-toolbar-hoverBackground)')};
-	}
-	&:disabled {
-		cursor: not-allowed;
-		opacity: 0.5;
-	}
-	&:focus-visible {
-		outline: 1px solid var(--vscode-focusBorder);
-		outline-offset: 1px;
-	}
-`;
-
 const LinkButton = styled.button`
 	border: none;
 	background: none;
@@ -537,59 +501,6 @@ function StatusNote({ status }: { status?: FieldStatus }) {
 	if (!status) return null;
 	if (status.state === 'error') return <Note $tone="error">{status.message}</Note>;
 	return <Note>{status.state === 'saving' ? 'Saving…' : 'Saved'}</Note>;
-}
-
-interface SegmentOption {
-	value: string;
-	label: string;
-	/** Codicon name shown before the label (e.g. `person`). */
-	icon?: string;
-	disabled?: boolean;
-	title?: string;
-}
-
-/** A row of mutually exclusive buttons (radio group), for short choices like the provider or the scope. */
-function SegmentedControl({ id, options, value, ariaLabel, onChange }: { id?: string; options: SegmentOption[]; value: string; ariaLabel: string; onChange: (value: string) => void }) {
-	const enabled = options.filter(option => !option.disabled);
-	return (
-		<Segmented
-			id={id}
-			role="radiogroup"
-			aria-label={ariaLabel}
-			onKeyDown={event => {
-				if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-				const index = enabled.findIndex(option => option.value === value);
-				const next = enabled[(index + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
-				if (!next || next.value === value) return;
-				event.preventDefault();
-				const group = event.currentTarget;
-				onChange(next.value);
-				requestAnimationFrame(() => group.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
-			}}
-		>
-			{options.map(option => {
-				const active = option.value === value;
-				return (
-					<SegmentButton
-						key={option.value}
-						type="button"
-						role="radio"
-						aria-checked={active}
-						tabIndex={active ? 0 : -1}
-						$active={active}
-						disabled={option.disabled}
-						title={option.title}
-						onClick={() => {
-							if (!active) onChange(option.value);
-						}}
-					>
-						{option.icon && <i className={`codicon codicon-${option.icon}`} aria-hidden />}
-						{option.label}
-					</SegmentButton>
-				);
-			})}
-		</Segmented>
-	);
 }
 
 interface SettingRowProps {

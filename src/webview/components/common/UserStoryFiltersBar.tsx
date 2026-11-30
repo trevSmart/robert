@@ -1,8 +1,8 @@
 import type { FC } from 'react';
 import type { UserStoryFilters } from '../sections/portfolio/types';
 import Select from './Select';
-import { ProjectMarkerStack } from './ProjectChip';
-import { iterationProjects } from '../../utils/iterationGroups';
+import { sprintOptionTitle, sprintProjectMarkers } from './ProjectChip';
+import { iterationsSpanSeveralProjects } from '../../utils/iterationGroups';
 
 interface SprintOption {
 	objectId: string;
@@ -33,7 +33,7 @@ const labelStyle = {
  * projects in scope, each sprint option shows the markers of its projects.
  */
 const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, sprints, onChange }) => {
-	const showProjects = new Set(sprints.flatMap(sprint => iterationProjects(sprint))).size > 1;
+	const showProjects = iterationsSpanSeveralProjects(sprints);
 
 	return (
 		<div
@@ -51,13 +51,7 @@ const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, sprints, o
 					ariaLabel="Sprint"
 					maxWidth="260px"
 					value={filters.sprint}
-					options={[
-						{ value: '', label: 'All sprints' },
-						...sprints.map(sprint => {
-							const projects = iterationProjects(sprint);
-							return { value: sprint._ref, label: sprint.name, title: projects.length ? `${sprint.name} (${projects.join(', ')})` : sprint.name, leading: showProjects && projects.length ? <ProjectMarkerStack projects={projects} size={8} /> : undefined };
-						})
-					]}
+					options={[{ value: '', label: 'All sprints' }, ...sprints.map(sprint => ({ value: sprint._ref, label: sprint.name, title: sprintOptionTitle(sprint.name, sprint, showProjects), leading: sprintProjectMarkers(sprint, showProjects) }))]}
 					onChange={sprint => onChange({ sprint })}
 				/>
 			</label>

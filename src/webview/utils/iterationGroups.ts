@@ -38,3 +38,18 @@ export function groupIterationsByProject<T extends ProjectGroupable>(iterations:
 	}
 	return [...groups.values()];
 }
+
+/**
+ * Whether a list of sprints spans more than one project. Sprint selectors mark each option with
+ * its projects' markers only then: with a single project in view the marker would add nothing.
+ */
+export function iterationsSpanSeveralProjects(iterations: ProjectGroupable[]): boolean {
+	const projects = new Set<string>();
+	for (const iteration of iterations) {
+		for (const project of iterationProjects(iteration)) {
+			projects.add(project);
+			if (projects.size > 1) return true;
+		}
+	}
+	return false;
+}

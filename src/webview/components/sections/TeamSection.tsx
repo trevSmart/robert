@@ -1,7 +1,17 @@
 import { FC, useState } from 'react';
+import type { SegmentOption } from '../common/SegmentedControl';
 import Avatar from '../common/Avatar';
+import SegmentedControl from '../common/SegmentedControl';
 import Select from '../common/Select';
+import { sprintOptionTitle, sprintProjectMarkers } from '../common/ProjectChip';
+import { iterationsSpanSeveralProjects } from '../../utils/iterationGroups';
+import { teamSprintChoices } from '../../utils/teamSprintChoices';
+import TeamMemberCard from './team/TeamMemberCard';
+import TeamMemberList from './team/TeamMemberList';
 import TeamMemberDetail from './team/TeamMemberDetail';
+import { isTeamViewMode, progressColor, type TeamViewMode } from './team/teamShared';
+import { CompactGridIcon, DetailedCardsIcon, ListIcon } from './team/TeamViewIcons';
+import { useTeamMemberExtras } from './team/useTeamMemberExtras';
 
 export interface TeamMember {
 	name: string;
@@ -23,6 +33,8 @@ interface Iteration {
 	endDate: string;
 	state: string;
 	project: string | null;
+	/** Jira: projects with stories in the sprint (a sprint can be shared). */
+	projects?: string[];
 	_ref: string;
 }
 
@@ -33,29 +45,41 @@ export interface TeamSectionProps {
 	selectedTeamIteration: string;
 	onTeamIterationChange: (value: string) => void;
 	iterations: Iteration[];
-	currentIterationName: string | null;
+	/** The current sprint, shown as the selector's first option. */
+	currentIteration: Iteration | null;
 	otherMembersLoading: boolean;
 }
 
-const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading }) => {
-	// Filter past iterations for dropdown
-	const pastIterations = iterations
-		.filter(it => {
-			// Find current iteration by name to exclude it
-			if (currentIterationName && it.name === currentIterationName) {
-				return false;
-			}
-			const endDate = new Date(it.endDate);
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
-			endDate.setHours(0, 0, 0, 0);
-			return endDate < today;
-		})
-		.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime())
-		.slice(0, 12);
+const VIEW_MODE_OPTIONS: SegmentOption[] = [
+	{ value: 'compact', label: '', iconElement: <CompactGridIcon />, title: 'Compact grid' },
+	{ value: 'detailed', label: '', iconElement: <DetailedCardsIcon />, title: 'Detailed cards' },
+	{ value: 'list', label: '', iconElement: <ListIcon />, title: 'List' }
+];
+
+const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIteration, otherMembersLoading }) => {
+	const currentIterationName = currentIteration?.name ?? null;
+	// With several projects there are several current sprints (one per project, or overlapping
+	// Jira sprints): all of them are offered as current. The default one keeps the 'current' value
+	// (the host resolves it the same way); the others are picked by id. Past sprints follow.
+	const { current: currentIterations, past: pastIterations } = teamSprintChoices(iterations, currentIteration);
+	const otherCurrentIterations = currentIterations.filter(it => it.objectId !== currentIteration?.objectId);
+
+	// With several projects in view, each sprint carries its project's marker: names alone don't
+	// say whose sprint it is.
+	const showProjects = iterationsSpanSeveralProjects([...currentIterations, ...pastIterations]);
+	const sprintOption = (it: Iteration, value: string, label: string) => ({ value, label, title: sprintOptionTitle(label, it, showProjects), leading: sprintProjectMarkers(it, showProjects) });
+	const currentLabel = `${currentIterationName || 'Current Sprint'} (current)`;
+	const sprintOptions = [
+		currentIteration ? sprintOption(currentIteration, 'current', currentLabel) : { value: 'current', label: currentLabel },
+		...otherCurrentIterations.map(it => sprintOption(it, it.objectId, `${it.name} (current)`)),
+		...pastIterations.map(it => sprintOption(it, it.objectId, it.name))
+	];
 
 	// State for team member detail view
 	const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
+	// Layout of the members. Not persisted: entering the Team view always shows the compact grid
+	// (the state lives here, so it is kept while opening a member's detail and coming back).
+	const [viewMode, setViewMode] = useState<TeamViewMode>('compact');
 
 	const handleMemberClick = (member: TeamMember) => {
 		setSelectedTeamMember(member);
@@ -79,6 +103,18 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 		const hasHours = m.progress.totalHours > 0;
 		return !hasStories && !hasHours;
 	});
+
+	// Identity and hours history for the detailed cards, loaded only in that layout.
+	const extras = useTeamMemberExtras(
+		[...activeMembers, ...inactiveMembers].map(m => m.name),
+		viewMode === 'detailed' && !teamMembersLoading && !selectedTeamMember
+	);
+	const detailed = viewMode === 'detailed';
+	const gridStyle = {
+		display: 'grid',
+		gridTemplateColumns: detailed ? 'repeat(auto-fill, minmax(280px, 1fr))' : 'repeat(auto-fill, minmax(140px, 1fr))',
+		gap: '12px'
+	};
 
 	// Show detail view if a team member is selected
 	if (selectedTeamMember) {
@@ -145,6 +181,8 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 								display: 'flex',
 								justifyContent: 'space-between',
 								alignItems: 'center',
+								flexWrap: 'wrap',
+								gap: '8px',
 								marginBottom: '16px'
 							}}
 						>
@@ -158,7 +196,18 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 							>
 								Team Members
 							</h3>
-							<Select ariaLabel="Sprint" value={selectedTeamIteration} options={[{ value: 'current', label: `${currentIterationName || 'Current Sprint'} (current)` }, ...pastIterations.map(it => ({ value: it.objectId, label: it.name }))]} onChange={onTeamIterationChange} />
+							<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+								<SegmentedControl
+									compact
+									ariaLabel="Team layout"
+									options={VIEW_MODE_OPTIONS}
+									value={viewMode}
+									onChange={value => {
+										if (isTeamViewMode(value)) setViewMode(value);
+									}}
+								/>
+								<Select ariaLabel="Sprint" value={selectedTeamIteration} options={sprintOptions} onChange={onTeamIterationChange} />
+							</div>
 						</div>
 
 						{teamMembersError && (
@@ -210,88 +259,88 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 										>
 											Collaborating in {selectedSprintName}
 										</h4>
-										<div
-											style={{
-												display: 'grid',
-												gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-												gap: '12px'
-											}}
-										>
-											{activeMembers.map(member => {
-												const percentage = member.progress.percentage;
-												const progressColor = percentage >= 75 ? 'var(--vscode-charts-green, #4caf50)' : percentage >= 50 ? 'var(--vscode-charts-orange, #ff9800)' : percentage >= 25 ? 'var(--vscode-charts-yellow, #ffc107)' : 'var(--vscode-charts-red, #f44336)';
+										{viewMode === 'list' ? (
+											<TeamMemberList members={activeMembers} active={true} sprintName={selectedSprintName} onClick={handleMemberClick} />
+										) : (
+											<div style={gridStyle}>
+												{activeMembers.map(member => {
+													if (detailed) {
+														return <TeamMemberCard key={member.name} member={member} active={true} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
+													}
+													const percentage = member.progress.percentage;
 
-												return (
-													<div
-														key={member.name}
-														onClick={() => handleMemberClick(member)}
-														style={{
-															backgroundColor: 'var(--vscode-editor-background)',
-															border: '1px solid var(--vscode-panel-border)',
-															borderRadius: '8px',
-															padding: '12px',
-															display: 'flex',
-															flexDirection: 'column',
-															alignItems: 'center',
-															textAlign: 'center',
-															cursor: 'pointer',
-															transition: 'box-shadow 0.2s ease'
-														}}
-														onMouseEnter={e => {
-															e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.1)';
-														}}
-														onMouseLeave={e => {
-															e.currentTarget.style.boxShadow = 'none';
-														}}
-													>
-														{/* Avatar with Progress Ring */}
-														<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor} />
+													return (
+														<div
+															key={member.name}
+															onClick={() => handleMemberClick(member)}
+															style={{
+																backgroundColor: 'var(--vscode-editor-background)',
+																border: '1px solid var(--vscode-panel-border)',
+																borderRadius: '8px',
+																padding: '12px',
+																display: 'flex',
+																flexDirection: 'column',
+																alignItems: 'center',
+																textAlign: 'center',
+																cursor: 'pointer',
+																transition: 'box-shadow 0.2s ease'
+															}}
+															onMouseEnter={e => {
+																e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.1)';
+															}}
+															onMouseLeave={e => {
+																e.currentTarget.style.boxShadow = 'none';
+															}}
+														>
+															{/* Avatar with Progress Ring */}
+															<Avatar name={member.name} size={40} showRing={true} ringProgress={percentage} ringColor={progressColor(percentage)} />
 
-														{/* Member Info */}
-														<div style={{ width: '100%', minWidth: 0 }}>
-															<div
-																style={{
-																	marginBottom: '6px',
-																	marginTop: '8px'
-																}}
-															>
-																<h4
-																	style={{
-																		margin: '0 0 2px 0',
-																		color: 'var(--vscode-foreground)',
-																		fontSize: '13px',
-																		fontWeight: '300',
-																		overflow: 'hidden',
-																		textOverflow: 'ellipsis',
-																		whiteSpace: 'nowrap'
-																	}}
-																>
-																	{member.name}
-																</h4>
+															{/* Member Info */}
+															<div style={{ width: '100%', minWidth: 0 }}>
 																<div
 																	style={{
-																		fontSize: '12px',
-																		color: 'var(--vscode-descriptionForeground)',
-																		marginTop: '4px'
+																		marginBottom: '6px',
+																		marginTop: '8px'
 																	}}
 																>
-																	{percentage}% complete
-																</div>
-																<div
-																	style={{
-																		fontSize: '10px',
-																		color: 'var(--vscode-descriptionForeground)',
-																		marginTop: '2px'
-																	}}
-																>
-																	{member.progress.completedHours}h / {member.progress.totalHours}h
+																	<h4
+																		style={{
+																			margin: '0 0 2px 0',
+																			color: 'var(--vscode-foreground)',
+																			fontSize: '13px',
+																			fontWeight: '300',
+																			overflow: 'hidden',
+																			textOverflow: 'ellipsis',
+																			whiteSpace: 'nowrap'
+																		}}
+																	>
+																		{member.name}
+																	</h4>
+																	<div
+																		style={{
+																			fontSize: '12px',
+																			color: 'var(--vscode-descriptionForeground)',
+																			marginTop: '4px'
+																		}}
+																	>
+																		{percentage}% complete
+																	</div>
+																	<div
+																		style={{
+																			fontSize: '10px',
+																			color: 'var(--vscode-descriptionForeground)',
+																			marginTop: '2px'
+																		}}
+																	>
+																		{member.progress.completedHours}h / {member.progress.totalHours}h
+																	</div>
 																</div>
 															</div>
 														</div>
-													</div>
-												);
-											})}
-										</div>
+													);
+												})}
+											</div>
+										)}
 									</div>
 								)}
 
@@ -334,15 +383,14 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 												/>
 												<span style={{ fontSize: '12px' }}>Loading other team members…</span>
 											</div>
+										) : viewMode === 'list' ? (
+											<TeamMemberList members={inactiveMembers} active={false} sprintName={selectedSprintName} onClick={handleMemberClick} />
 										) : (
-											<div
-												style={{
-													display: 'grid',
-													gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-													gap: '12px'
-												}}
-											>
+											<div style={gridStyle}>
 												{inactiveMembers.map(member => {
+													if (detailed) {
+														return <TeamMemberCard key={member.name} member={member} active={false} sprintName={selectedSprintName} extras={extras[member.name]} onClick={handleMemberClick} />;
+													}
 													return (
 														<div
 															key={member.name}

@@ -1,5 +1,6 @@
-import type { CSSProperties, FC } from 'react';
+import type { CSSProperties, FC, ReactElement } from 'react';
 import { getProjectColors } from '../../utils/projectColors';
+import { iterationProjects, type ProjectGroupable } from '../../utils/iterationGroups';
 
 /**
  * Visual language of projects. A project is always shown by its marker: a small rounded square
@@ -60,6 +61,23 @@ export const ProjectMarkerStack: FC<ProjectMarkerStackProps> = ({ projects, size
 		</span>
 	);
 };
+
+/**
+ * Leading marker of a sprint in a sprint selector: the marker of its project (a stack when a Jira
+ * sprint is shared by several). Undefined when `show` is off (one project in view, see
+ * `iterationsSpanSeveralProjects`) or the sprint has no project, so the option stays as it was.
+ */
+export function sprintProjectMarkers(iteration: ProjectGroupable | null | undefined, show: boolean): ReactElement | undefined {
+	if (!show || !iteration) return undefined;
+	const projects = iterationProjects(iteration);
+	return projects.length ? <ProjectMarkerStack projects={projects} size={8} /> : undefined;
+}
+
+/** Tooltip of a sprint option: the name, plus its projects when they are marked. */
+export function sprintOptionTitle(label: string, iteration: ProjectGroupable | null | undefined, show: boolean): string {
+	const projects = show && iteration ? iterationProjects(iteration) : [];
+	return projects.length ? `${label} (${projects.join(', ')})` : label;
+}
 
 interface ProjectChipProps {
 	project: string;

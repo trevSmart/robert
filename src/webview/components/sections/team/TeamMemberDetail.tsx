@@ -3,17 +3,11 @@ import Avatar from '../../common/Avatar';
 import ScreenHeader from '../../common/ScreenHeader';
 import { getVsCodeApi } from '../../../utils/vscodeApi';
 import type { TeamMember } from '../TeamSection';
+import { progressColor, type SprintHoursPoint } from './teamShared';
 
 interface TeamMemberDetailProps {
 	member: TeamMember;
 	onBack: () => void;
-}
-
-function progressColor(pct: number): string {
-	if (pct >= 75) return 'var(--vscode-charts-green, #4caf50)';
-	if (pct >= 50) return 'var(--vscode-charts-orange, #ff9800)';
-	if (pct >= 25) return 'var(--vscode-charts-yellow, #ffc107)';
-	return 'var(--vscode-charts-red, #f44336)';
 }
 
 // Donut chart: shows percentage completion as a filled arc
@@ -198,14 +192,6 @@ const HoursBarChart: FC<HoursBarChartProps> = ({ completedHours, totalHours }) =
 };
 
 // Vertical bar chart: assigned-hours evolution across the last sprints
-interface SprintHoursPoint {
-	iterationName: string;
-	totalHours: number;
-	completedHours: number;
-	sprintTotalHours: number;
-	userStoriesCount: number;
-}
-
 interface HoursHistoryChartProps {
 	history: SprintHoursPoint[];
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupIterationsByProject, iterationProjects } from './iterationGroups';
+import { groupIterationsByProject, iterationProjects, iterationsSpanSeveralProjects } from './iterationGroups';
 
 describe('iterationProjects', () => {
 	it('prefers the Jira projects list, sorted and de-duplicated', () => {
@@ -35,5 +35,17 @@ describe('groupIterationsByProject', () => {
 		]);
 		expect(groups.map(group => group.projects)).toEqual([['ABC', 'DSS'], ['DSS']]);
 		expect(groups[0].iterations.map(sprint => sprint.name)).toEqual(['S23', 'S24']);
+	});
+});
+
+describe('iterationsSpanSeveralProjects', () => {
+	it('is false for one project or none', () => {
+		expect(iterationsSpanSeveralProjects([])).toBe(false);
+		expect(iterationsSpanSeveralProjects([{ project: 'DSS' }, { project: 'DSS', projects: ['DSS'] }, { project: null }])).toBe(false);
+	});
+
+	it('is true when the sprints belong to different projects', () => {
+		expect(iterationsSpanSeveralProjects([{ project: 'IBM_CC' }, { project: 'IBM_HDT' }])).toBe(true);
+		expect(iterationsSpanSeveralProjects([{ project: 'DSS', projects: ['DSS', 'ABC'] }])).toBe(true);
 	});
 });

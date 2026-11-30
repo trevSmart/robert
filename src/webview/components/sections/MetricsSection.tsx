@@ -25,6 +25,8 @@ export interface MetricsSectionProps {
 		objectId: string;
 		name: string;
 		startDate: string;
+		project?: string | null;
+		projects?: string[];
 	}>;
 	defectsBySeverity: DefectsBySeverity[];
 	defectsBySeverityLoading: boolean;

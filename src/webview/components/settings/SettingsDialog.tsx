@@ -866,8 +866,10 @@ export function SettingsDialog() {
 					break;
 				case 'settingsResult': {
 					const result = message as SettingsResultMessage;
+					// Only answers to a request this dialog sent: a string id it registered, resolved by its own callback.
+					if (typeof result.requestId !== 'string' || !pendingRef.current.has(result.requestId)) break;
 					const resolve = pendingRef.current.get(result.requestId);
-					if (!resolve) break;
+					if (typeof resolve !== 'function') break;
 					pendingRef.current.delete(result.requestId);
 					resolve(result);
 					break;

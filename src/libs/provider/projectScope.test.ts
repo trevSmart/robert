@@ -20,10 +20,12 @@ import {
 	getConfiguredProjects,
 	getProjectScopeState,
 	getSelectableProjects,
+	hasPendingSiteSelection,
 	initProjectScope,
 	normalizeProjectSelection,
 	parseProjectList,
 	projectScopeKey,
+	reconcileSiteSelection,
 	resetProjectScopeForTests,
 	sameProjectSelection,
 	setActiveProjects,
@@ -246,11 +248,43 @@ describe('site projects (no project configured)', () => {
 		expect(getActiveProjects()).toEqual([]);
 	});
 
-	it('trusts a stored site selection until the list arrives', () => {
-		initProjectScope(memento({ 'robert.activeSiteProjects': ['ABC', 'GONE'] }));
-		expect(getActiveProjects()).toEqual(['ABC', 'GONE']);
+	it('counts a stored site selection as all until the list arrives, then prunes and saves it', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['ABC', 'GONE'] });
+		initProjectScope(storage);
+		expect(hasPendingSiteSelection()).toBe(true);
+		expect(getActiveProjects()).toEqual([]);
+		expect(getProjectScopeState().active).toBeNull();
 		setSiteProjects([site[0], site[1]]);
+		await reconcileSiteSelection();
+		expect(hasPendingSiteSelection()).toBe(false);
 		expect(getActiveProjects()).toEqual(['ABC']);
+		expect(storage.update).toHaveBeenCalledWith('robert.activeSiteProjects', ['ABC']);
+	});
+
+	it('saves all when no stored site project is left', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['GONE'] });
+		initProjectScope(storage);
+		setSiteProjects(site);
+		await reconcileSiteSelection();
+		expect(storage.update).toHaveBeenCalledWith('robert.activeSiteProjects', null);
+		expect(getProjectScopeState().active).toBeNull();
+	});
+
+	it('does not rewrite a site selection that is still valid', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['XYZ', 'ABC'] });
+		initProjectScope(storage);
+		setSiteProjects(site);
+		await reconcileSiteSelection();
+		expect(storage.update).not.toHaveBeenCalled();
+		expect(getActiveProjects()).toEqual(['ABC', 'XYZ']);
+	});
+
+	it('has no pending site selection without a stored one or with configured projects', () => {
+		initProjectScope(memento());
+		expect(hasPendingSiteSelection()).toBe(false);
+		settings.values.jiraProjectKey = 'DSS';
+		initProjectScope(memento({ 'robert.activeSiteProjects': ['ABC'] }));
+		expect(hasPendingSiteSelection()).toBe(false);
 	});
 
 	it('does not reuse the configured selection', () => {

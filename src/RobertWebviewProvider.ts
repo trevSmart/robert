@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
 import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, loadSiteProjectsIfNeeded, setProviderBroadcaster, validateConfiguration } from './libs/provider';
-import { getProjectScopeState, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
+import { getProjectScopeState, hasPendingSiteSelection, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
 import { initProjectColors } from './libs/provider/projectColors';
 import { initProjectPresentation } from './libs/provider/projectPresentation';
 import { SettingsManager } from './SettingsManager';
@@ -353,7 +353,14 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 			// so the result can be injected directly into the initial HTML.
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), loadSiteProjectsIfNeeded()]);
+			// A stored site selection only applies once the site list is loaded (stale keys pruned), so
+			// then the sprints wait for the list; otherwise both load together.
+			const siteFirst = hasPendingSiteSelection();
+			if (siteFirst) {
+				this._errorHandler.logInfo('Loading the Jira site projects before the sprints, to apply the stored site selection', 'RobertWebviewProvider.prefetchJiraData');
+			}
+			const siteList = loadSiteProjectsIfNeeded();
+			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), siteFirst ? siteList.then(() => getIterations()) : getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), siteList]);
 
 			if (generation !== this._prefetchGeneration) {
 				return;

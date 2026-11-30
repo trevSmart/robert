@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { getConfiguredProjects, getProjectScopeState } from '../../libs/provider/projectScope';
+import { getConfiguredProjects, getProjectScopeState, hasPendingSiteSelection } from '../../libs/provider/projectScope';
 import { getSiteProjects } from '../../libs/provider/siteProjects';
 import { providerUnavailableNotice, type ProviderCredentialSnapshot } from '../../libs/provider/providerConnection';
 import { getJiraSettings } from '../../libs/jira/jiraClient';
@@ -247,35 +247,46 @@ export class JiraMessageHandler {
 				if (siteOpen) return;
 				this.postProjectDataLoading(webview, { phase: 'data', done: progress.loaded, total: progress.total });
 			});
+			// Leaves the site step: the list is stored, or it could not be (the selection then counts as all).
+			const openDataStep = () => {
+				if (!siteOpen) return;
+				siteOpen = false;
+				// No sprint report yet (the sprints wait for the list, or are done): reset the bar, so the
+				// site step's project count is not read as issue progress.
+				const progress = currentIterationLoadProgress();
+				this.postProjectDataLoading(webview, {
+					phase: 'data',
+					projects: projectsBeingLoaded(getProjectScopeState()),
+					listComplete: true,
+					includeScope: true,
+					done: progress?.loaded ?? 0,
+					total: progress?.total ?? 0
+				});
+			};
+
+			// A stored site selection only applies once the site list is known (stale keys are pruned
+			// then), so in that case the sprints wait for the list; otherwise both load together.
+			const siteFirst = hasPendingSiteSelection();
+			if (siteFirst) {
+				this.errorHandler.logInfo('Loading the Jira site projects before the sprints, to apply the stored site selection', 'JiraMessageHandler');
+			}
+			const siteList = loadSiteProjectsIfNeeded((found, total) => {
+				if (getSiteProjects() !== null) {
+					openDataStep();
+					return;
+				}
+				this.postProjectDataLoading(webview, {
+					phase: 'site',
+					projects: found.map(project => ({ key: project.key, name: project.name })),
+					listComplete: false,
+					done: found.length,
+					total
+				});
+			}).then(openDataStep);
 
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [iterationsResult, userResult, holidays] = await Promise.all([
-				getIterations(),
-				getCurrentUser(),
-				holidayService.getHolidays(currentYear, 'ES'),
-				loadSiteProjectsIfNeeded((found, total) => {
-					if (getSiteProjects() !== null) {
-						siteOpen = false;
-						const progress = currentIterationLoadProgress();
-						this.postProjectDataLoading(webview, {
-							phase: 'data',
-							projects: projectsBeingLoaded(getProjectScopeState()),
-							listComplete: true,
-							includeScope: true,
-							...(progress ? { done: progress.loaded, total: progress.total } : {})
-						});
-						return;
-					}
-					this.postProjectDataLoading(webview, {
-						phase: 'site',
-						projects: found.map(project => ({ key: project.key, name: project.name })),
-						listComplete: false,
-						done: found.length,
-						total
-					});
-				})
-			]).finally(() => stopProgress());
+			const [iterationsResult, userResult, holidays] = await Promise.all([siteFirst ? siteList.then(() => getIterations()) : getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), siteList]).finally(() => stopProgress());
 
 			if (iterationsResult?.iterations) {
 				const collaborationEnabled = SettingsManager.getInstance().getSetting('collaborationEnabled');

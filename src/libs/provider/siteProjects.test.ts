@@ -8,7 +8,7 @@ vi.mock('../../SettingsManager', () => ({
 	}
 }));
 
-import { getSiteProjects, resetSiteProjects, setSiteProjects } from './siteProjects';
+import { getSiteProjects, resetSiteProjects, setSiteProjects, siteConnectionKey } from './siteProjects';
 
 describe('site projects store', () => {
 	beforeEach(() => {
@@ -33,6 +33,20 @@ describe('site projects store', () => {
 		expect(getSiteProjects()).not.toBeNull();
 		settings.values.jiraEmail = 'other@example.com';
 		expect(getSiteProjects()).toBeNull();
+	});
+
+	it('ignores a write stamped for a connection that no longer matches', () => {
+		const connection = siteConnectionKey();
+		settings.values.jiraBaseUrl = 'https://b.atlassian.net';
+		expect(setSiteProjects([{ key: 'DSS', name: 'Data' }], connection)).toBe(false);
+		expect(getSiteProjects()).toBeNull();
+		settings.values.jiraBaseUrl = 'https://a.atlassian.net';
+		expect(getSiteProjects()).toBeNull();
+	});
+
+	it('stores a write stamped for the current connection', () => {
+		expect(setSiteProjects([{ key: 'DSS', name: 'Data' }], siteConnectionKey())).toBe(true);
+		expect(getSiteProjects()).toEqual([{ key: 'DSS', name: 'Data' }]);
 	});
 
 	it('forgets the list on reset', () => {

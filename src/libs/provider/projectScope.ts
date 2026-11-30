@@ -3,14 +3,16 @@
  *
  * `robert.jiraProjectKey` and `robert.rallyProjectName` accept a comma-separated list of
  * projects. The user can narrow the view to any combination of them with the project selector
- * in the navigation bar; `null` means "all configured projects". The selection is stored per
+ * in the navigation bar; `null` means "all selectable projects". The selection is stored per
  * workspace (`workspaceState`) and is shared by every Robert view in the window.
  *
  * With Jira and no project configured, the selectable projects are the ones of the site
  * (`siteProjects.ts`). That selection is kept apart (`robert.activeSiteProjects`), so the
  * configured one survives a trip through site mode. "All" stays an empty list there: the JQL is
  * then `project is not EMPTY`, never the list of site keys. Site projects get no colour and no
- * custom presentation.
+ * custom presentation. Until the site list is loaded (or when loading it failed) a stored site
+ * selection counts as "all": it is never queried unchecked. Once the list arrives,
+ * `reconcileSiteSelection()` drops the keys the site no longer has and saves the result.
  *
  * Services read the scope on every call (`getActiveProjects()`), so changing it only needs the
  * webviews to reload their data. Caches that do not filter by project themselves prefix their
@@ -35,7 +37,7 @@ export interface ProjectScopeState {
 	source: ProjectScopeSource;
 	/** Selectable projects (configured ones, or the site's), in selector order. */
 	projects: string[];
-	/** Subset selected in the navigation bar, or null for all configured projects. */
+	/** Subset selected in the navigation bar, or null for all selectable projects. */
 	active: string[] | null;
 	/** Palette index of each configured project (see projectColors.ts). */
 	colors: Record<string, number>;
@@ -51,7 +53,7 @@ const SITE_STORAGE_KEY = 'robert.activeSiteProjects';
 let memento: ProjectScopeMemento | null = null;
 /** Configured projects currently selected, or null when all configured projects are selected. */
 let activeSelection: string[] | null = null;
-/** Site projects currently selected, or null for all. Kept raw until the site list is known. */
+/** Site projects currently selected, or null for all. Kept raw until the site list is known, then pruned against it. */
 let activeSiteSelection: string[] | null = null;
 
 /** Splits a comma-separated project setting into trimmed, non-empty, de-duplicated names. */
@@ -135,30 +137,60 @@ export function getSelectableProjects(): { source: ProjectScopeSource; projects:
  * Stored selection intersected with the projects selectable right now.
  * A provider switch or an edited project list must not keep querying names that no longer apply.
  * The raw selection stays in memory, so switching back restores the previous subset. While the
- * site list is not loaded, the stored site selection is trusted as is.
+ * site list is not loaded (or failed to load), a site selection counts as all: its keys are not
+ * checked yet, and Jira rejects a JQL naming a project that no longer exists.
  */
 function selectionFor(selectable: { source: ProjectScopeSource; projects: string[] | null }): string[] | null {
 	const selection = selectable.source === 'site' ? activeSiteSelection : activeSelection;
 	if (!selection?.length) return null;
-	if (selectable.projects === null) return selection;
+	if (selectable.projects === null) return null;
 	return normalizeProjectSelection(selectable.projects, selection);
+}
+
+/**
+ * Site mode with a stored site selection and the site list not loaded yet. Data loads await the
+ * list first in that case, so the first query already applies the selection.
+ */
+export function hasPendingSiteSelection(): boolean {
+	const selectable = getSelectableProjects();
+	return selectable.source === 'site' && selectable.projects === null && Boolean(activeSiteSelection?.length);
+}
+
+/**
+ * Prunes the stored site selection against the loaded site list and saves it when it changed
+ * (no key left, or every site project selected, saves null = all). No-op outside site mode or
+ * while the list is not loaded.
+ */
+export async function reconcileSiteSelection(): Promise<void> {
+	const selectable = getSelectableProjects();
+	const selection = activeSiteSelection;
+	if (selectable.source !== 'site' || selectable.projects === null || !selection?.length) return;
+	const next = normalizeProjectSelection(selectable.projects, selection);
+	// `next` is a subset of the stored list, so the same size means the same projects.
+	if (next !== null && next.length === selection.length) return;
+	activeSiteSelection = next;
+	if (memento) {
+		await memento.update(SITE_STORAGE_KEY, next);
+	}
+	const dropped = selection.filter(project => !next?.includes(project));
+	ErrorHandler.getInstance().logInfo(`Site project selection pruned to ${next ? next.join(', ') : 'all site projects'} (${dropped.length ? `no longer on the site: ${dropped.join(', ')}` : 'every site project selected'})`, 'projectScope.reconcileSiteSelection');
 }
 
 /**
  * Projects the data services must query: the selected subset, or every configured project
  * when the selection is null. Empty when no project is configured (Jira then spans all),
- * also in site mode with every site project selected.
+ * also in site mode with every site project selected or while the site list is not loaded.
  */
 export function getActiveProjects(): string[] {
 	return selectionFor(getSelectableProjects()) ?? getConfiguredProjects();
 }
 
-/** Subset stored for the webview (`null` = all configured projects). */
+/** Subset stored for the webview (`null` = all selectable projects). */
 export function getActiveSelection(): string[] | null {
 	return selectionFor(getSelectableProjects());
 }
 
-/** Changes the selection (null = all configured projects) and persists it for this workspace. */
+/** Changes the selection (null = all selectable projects) and persists it for this workspace. */
 export async function setActiveProjects(projects: string[] | null): Promise<ProjectScopeState> {
 	const selectable = getSelectableProjects();
 	let next: string[] | null = null;

@@ -283,6 +283,11 @@ const RowLabel = styled.span`
 	text-overflow: ellipsis;
 `;
 
+/** Project key followed by its name: the key keeps its width, only the name is cut. */
+const RowKey = styled(RowLabel)`
+	flex-shrink: 0;
+`;
+
 /** Project name next to its key (site projects). */
 const RowName = styled.span`
 	min-width: 0;
@@ -680,7 +685,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 					}}
 				/>
 				<ProjectMarker project={project} size={10} />
-				<RowLabel title={rowTitle}>{project}</RowLabel>
+				{shownName ? <RowKey title={rowTitle}>{project}</RowKey> : <RowLabel title={rowTitle}>{project}</RowLabel>}
 				{shownName && <RowName title={rowTitle}>{shownName}</RowName>}
 			</Row>
 		);

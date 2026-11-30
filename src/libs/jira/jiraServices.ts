@@ -6,7 +6,7 @@ import type { Attachment, JiraProject, JiraUser, JiraUserStory, GlobalSearchResu
 import { validateJiraConfiguration, clearUtilsCaches } from './utils';
 import { getJiraSettings, jiraRequest, searchIssues, projectJql, quoteJql } from './jiraClient';
 import { getActiveProjects, projectScopeKey } from '../provider/projectScope';
-import { resetSiteProjects, setSiteProjects, type SiteProject } from '../provider/siteProjects';
+import { resetSiteProjects, setSiteProjects, siteConnectionKey, type SiteProject } from '../provider/siteProjects';
 import { clearIssueFieldsCache } from './jiraIssueFields';
 import { JIRA_FIELDS, bugTypesJqlList, isBugIssueType, isSubtaskIssueType, onJiraMetadataChanged, resetJiraMetadata, storyPointsOf, subtaskJql } from './jiraMetadata';
 import { setJiraBroadcaster, callJira } from './jiraCall';
@@ -419,10 +419,13 @@ function reportedSiteTotal(total: number | undefined, loaded: number, isLast: bo
 }
 
 async function readSiteProjectPages(onPage: (projects: SiteProject[], total: number) => void): Promise<SiteProject[]> {
+	// A settings change during the load (another site or account) must not store this list for it.
+	const connection = siteConnectionKey();
 	await ensureConfigured();
 	const projects: SiteProject[] = [];
 	let startAt = 0;
 	let knownTotal = 0;
+	let truncated = false;
 	while (projects.length < SITE_PROJECTS_MAX) {
 		const page = startAt;
 		const response = await callJira(() => jiraRequest<{ values?: Array<{ key: string; name: string }>; isLast?: boolean; total?: number }>(`/rest/api/3/project/search?startAt=${page}&maxResults=100&orderBy=key`), 'Loading projects...');
@@ -430,13 +433,19 @@ async function readSiteProjectPages(onPage: (projects: SiteProject[], total: num
 		if (!values.length) break;
 		projects.push(...values.map(value => ({ key: value.key, name: value.name })));
 		startAt += values.length;
+		truncated = !response.isLast && projects.length >= SITE_PROJECTS_MAX;
 		const isLast = Boolean(response.isLast) || projects.length >= SITE_PROJECTS_MAX;
 		knownTotal = reportedSiteTotal(response.total, projects.length, isLast);
 		if (isLast) break;
 		onPage(projects.slice(), knownTotal);
 	}
 	const result = projects.slice(0, SITE_PROJECTS_MAX);
-	setSiteProjects(result);
+	if (truncated) {
+		errorHandler.logWarning(`The Jira site has more than ${SITE_PROJECTS_MAX} projects: the project selector lists only the first ${SITE_PROJECTS_MAX} (by key)`, 'jiraServices.getSiteProjectList');
+	}
+	if (!setSiteProjects(result, connection)) {
+		errorHandler.logInfo(`Site project list dropped: the Jira connection changed while it was loading (${result.length} projects)`, 'jiraServices.getSiteProjectList');
+	}
 	onPage(result, reportedSiteTotal(knownTotal, result.length, true));
 	return result;
 }

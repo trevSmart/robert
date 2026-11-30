@@ -17,6 +17,8 @@ type Message = Record<string, unknown> & { command?: string };
 const REPLY_DELAY_MS = 180;
 
 let activeProject: string | null = null;
+let projectOrder = [...PROJECTS];
+let customColors: Record<string, string> = {};
 let savedState: unknown;
 const recentlyViewed = [...RECENTLY_VIEWED];
 const favorites = [...FAVORITES];
@@ -26,7 +28,8 @@ function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
 }
 
 function projectScope() {
-	return { projects: PROJECTS, active: activeProject, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])) };
+	const projects = [...projectOrder.filter(project => PROJECTS.includes(project)), ...PROJECTS.filter(project => !projectOrder.includes(project))];
+	return { projects, active: activeProject, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])), customColors: { ...customColors } };
 }
 
 function inScope(project: string | null | undefined): boolean {
@@ -125,6 +128,20 @@ function handle(message: Message): void {
 			activeProject = typeof message.project === 'string' && PROJECTS.includes(message.project) ? message.project : null;
 			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
 			return;
+		case 'setProjectPresentation': {
+			if (Array.isArray(message.order)) {
+				const order = message.order.filter((project): project is string => typeof project === 'string' && PROJECTS.includes(project));
+				projectOrder = [...order, ...PROJECTS.filter(project => !order.includes(project))];
+			}
+			if (message.customColors && typeof message.customColors === 'object') {
+				customColors = {};
+				for (const [project, color] of Object.entries(message.customColors as Record<string, unknown>)) {
+					if (typeof color === 'string' && PROJECTS.includes(project)) customColors[project] = color;
+				}
+			}
+			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
+			return;
+		}
 		case 'loadIterations':
 			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
 			return;

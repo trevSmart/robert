@@ -17,6 +17,7 @@ import { menuPlacement, moveActiveIndex, typeaheadIndex, type MenuPlacement } fr
  * - Options can be grouped in sections (`section`): each one gets a small heading and a divider
  *   from what comes before it, and is exposed as a `group` of the listbox. Headings are not
  *   options, so keyboard navigation and type-ahead skip them.
+ * - An optional `action` is the last row, after a divider. Choosing it does not change `value`.
  */
 
 export interface SelectOption<T extends string = string> {
@@ -35,6 +36,13 @@ export interface SelectOption<T extends string = string> {
 	section?: string;
 }
 
+/** Last row of the list. Choosing it runs `onAction` and leaves the selected value as it was. */
+export interface SelectAction {
+	label: string;
+	title?: string;
+	leading?: ReactNode;
+}
+
 export interface SelectProps<T extends string = string> {
 	value: T;
 	options: SelectOption<T>[];
@@ -49,6 +57,9 @@ export interface SelectProps<T extends string = string> {
 	id?: string;
 	/** Extra trigger styles, e.g. the project selector's tint; a function receives the open state. */
 	triggerStyle?: CSSProperties | ((open: boolean) => CSSProperties);
+	/** Last row of the menu, after a divider. It is not a selectable value. */
+	action?: SelectAction;
+	onAction?: () => void;
 }
 
 const TYPEAHEAD_RESET_MS = 500;
@@ -233,7 +244,7 @@ const ChevronDownIcon = () => (
 	</svg>
 );
 
-function Select<T extends string = string>({ value, options, onChange, ariaLabel, variant = 'default', maxWidth, disabled = false, id, triggerStyle }: SelectProps<T>) {
+function Select<T extends string = string>({ value, options, onChange, ariaLabel, variant = 'default', maxWidth, disabled = false, id, triggerStyle, action, onAction }: SelectProps<T>) {
 	const generatedId = useId();
 	const triggerId = id ?? `select-${generatedId}`;
 	const listId = `${triggerId}-list`;
@@ -253,10 +264,11 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 
 	const selectedIndex = options.findIndex(option => option.value === value);
 	const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : undefined;
+	const itemCount = options.length + (action ? 1 : 0);
 
 	const openMenu = useCallback(
 		(initialIndex?: number) => {
-			if (disabled || !options.length) return;
+			if (disabled || itemCount === 0) return;
 			if (closeTimerRef.current) {
 				clearTimeout(closeTimerRef.current);
 				closeTimerRef.current = null;
@@ -266,7 +278,7 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 			setPlacement(null);
 			setOpen(true);
 		},
-		[disabled, options.length, selectedIndex]
+		[disabled, itemCount, selectedIndex]
 	);
 
 	const closeMenu = useCallback((refocus: boolean) => {
@@ -291,11 +303,16 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 
 	const commit = useCallback(
 		(index: number) => {
+			if (action && index === options.length) {
+				onAction?.();
+				closeMenu(true);
+				return;
+			}
 			const option = options[index];
 			if (option && option.value !== value) onChange(option.value);
 			closeMenu(true);
 		},
-		[options, value, onChange, closeMenu]
+		[action, options, value, onChange, onAction, closeMenu]
 	);
 
 	// Position the list before paint: measure it, then place it below/above the trigger.
@@ -356,11 +373,9 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 			typeahead.timer = null;
 		}, TYPEAHEAD_RESET_MS);
 		const from = expanded ? activeIndex : selectedIndex;
-		const match = typeaheadIndex(
-			options.map(option => option.label),
-			typeahead.text,
-			from
-		);
+		const labels = options.map(option => option.label);
+		if (action) labels.push(action.label);
+		const match = typeaheadIndex(labels, typeahead.text, from);
 		if (match < 0) return;
 		if (expanded) setActiveIndex(match);
 		else openMenu(match);
@@ -375,12 +390,12 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 			case 'Home':
 			case 'End': {
 				event.preventDefault();
-				const action = event.key === 'ArrowDown' ? 'next' : event.key === 'ArrowUp' ? 'previous' : event.key === 'Home' ? 'first' : 'last';
+				const navigation = event.key === 'ArrowDown' ? 'next' : event.key === 'ArrowUp' ? 'previous' : event.key === 'Home' ? 'first' : 'last';
 				if (!expanded) {
 					// Arrows open on the current option; Home / End open on the first / last one.
-					openMenu(action === 'first' || action === 'last' ? moveActiveIndex(selectedIndex, action, options.length) : undefined);
+					openMenu(navigation === 'first' || navigation === 'last' ? moveActiveIndex(selectedIndex, navigation, itemCount) : undefined);
 				} else {
-					setActiveIndex(current => moveActiveIndex(current, action, options.length));
+					setActiveIndex(current => moveActiveIndex(current, navigation, itemCount));
 				}
 				return;
 			}
@@ -484,6 +499,25 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 						</Section>
 					);
 				})}
+				{action && (
+					<>
+						{options.length > 0 && <Divider role="separator" />}
+						<Option
+							id={optionId(options.length)}
+							role="option"
+							aria-selected={false}
+							title={action.title ?? action.label}
+							$selected={false}
+							$active={activeIndex === options.length}
+							onMouseDown={event => event.preventDefault()}
+							onMouseMove={() => activeIndex !== options.length && setActiveIndex(options.length)}
+							onClick={() => commit(options.length)}
+						>
+							{action.leading}
+							<OptionLabel>{action.label}</OptionLabel>
+						</Option>
+					</>
+				)}
 			</Menu>,
 			document.body
 		);

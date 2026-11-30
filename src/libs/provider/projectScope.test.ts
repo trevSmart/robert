@@ -12,7 +12,8 @@ vi.mock('../../ErrorHandler', () => ({
 }));
 
 import { resetProjectColorsForTests } from './projectColors';
-import { getActiveProject, getActiveProjects, getConfiguredProjects, getProjectScopeState, initProjectScope, parseProjectList, projectScopeKey, resetProjectScopeForTests, setActiveProject } from './projectScope';
+import { initProjectPresentation, resetProjectPresentationForTests } from './projectPresentation';
+import { getActiveProject, getActiveProjects, getConfiguredProjects, getProjectScopeState, initProjectScope, parseProjectList, projectScopeKey, resetProjectScopeForTests, setActiveProject, setProjectPresentation } from './projectScope';
 
 function memento(initial: Record<string, unknown> = {}) {
 	const store = { ...initial };
@@ -45,6 +46,7 @@ describe('project scope', () => {
 	beforeEach(() => {
 		resetProjectScopeForTests();
 		resetProjectColorsForTests();
+		resetProjectPresentationForTests();
 		settings.values = { provider: 'jira', jiraProjectKey: 'DSS, ABC', rallyProjectName: 'Team A, Team B' };
 	});
 
@@ -64,7 +66,7 @@ describe('project scope', () => {
 		const storage = memento();
 		initProjectScope(storage);
 		const state = await setActiveProject('ABC');
-		expect(state).toEqual({ projects: ['DSS', 'ABC'], active: 'ABC', colors: { DSS: 0, ABC: 1 } });
+		expect(state).toEqual({ projects: ['DSS', 'ABC'], active: 'ABC', colors: { DSS: 0, ABC: 1 }, customColors: {} });
 		expect(getActiveProjects()).toEqual(['ABC']);
 		expect(storage.store['robert.activeProject']).toBe('ABC');
 	});
@@ -96,6 +98,15 @@ describe('project scope', () => {
 
 	it('reports the state for the webview', () => {
 		initProjectScope(memento());
-		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 } });
+		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: {} });
+	});
+
+	it('reorders the selector and reports a custom colour without changing the automatic one', async () => {
+		initProjectScope(memento());
+		initProjectPresentation(memento());
+		const state = await setProjectPresentation(['ABC', 'DSS'], { ABC: '#112233' });
+		expect(state).toEqual({ projects: ['ABC', 'DSS'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: { ABC: '#112233' } });
+		expect(getActiveProjects()).toEqual(['DSS', 'ABC']);
+		expect(projectScopeKey()).toBe('scope[DSS|ABC]');
 	});
 });

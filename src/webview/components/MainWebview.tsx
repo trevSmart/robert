@@ -11,8 +11,7 @@ import DiscussionsTable from './common/DiscussionsTable';
 import TestCasesTable from './common/TestCasesTable';
 import ScreenHeader from './common/ScreenHeader';
 import OpenInJiraButton from './common/OpenInJiraButton';
-import ProjectScopeSelector, { EMPTY_PROJECT_SCOPE, type ProjectScope } from './common/ProjectScopeSelector';
-import { setProjectColorAssignments } from '../utils/projectColors';
+import ProjectScopeSelector, { EMPTY_PROJECT_SCOPE, readProjectScope, type ProjectScope } from './common/ProjectScopeSelector';
 import NavigationBar, { type ViewAction } from './common/NavigationBar';
 import SubTabsBar from './common/SubTabsBar';
 import { getPortfolioSubTabs } from './sections/portfolio/portfolioSubTabs';
@@ -590,8 +589,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [projectScope, setProjectScope] = useState<ProjectScope>(() => {
 		const initialScope = preloadedData?.projectScope ?? EMPTY_PROJECT_SCOPE;
 		// Project colours are read while rendering chips: register them before the first render.
-		setProjectColorAssignments(initialScope.colors);
-		return initialScope;
+		return readProjectScope(initialScope);
 	});
 	const projectScopeRef = useRef<ProjectScope>(projectScope);
 
@@ -1712,9 +1710,8 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					// Handle logo display if needed
 					break;
 				case 'projectScopeChanged': {
-					const nextScope: ProjectScope = { projects: Array.isArray(message.projects) ? message.projects : [], active: message.active ?? null, colors: message.colors ?? undefined };
+					const nextScope: ProjectScope = readProjectScope(message);
 					const previousScope = projectScopeRef.current;
-					setProjectColorAssignments(nextScope.colors);
 					projectScopeRef.current = nextScope;
 					setProjectScope(nextScope);
 					if (previousScope.active !== nextScope.active) {
@@ -1735,9 +1732,9 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 				case 'iterationsLoaded':
 					setIterationsLoading(false);
 					if (message.projectScope) {
-						projectScopeRef.current = message.projectScope;
-						setProjectColorAssignments(message.projectScope.colors);
-						setProjectScope(message.projectScope);
+						const nextScope = readProjectScope(message.projectScope);
+						projectScopeRef.current = nextScope;
+						setProjectScope(nextScope);
 					}
 					if (message.iterations) {
 						setIterations(message.iterations);

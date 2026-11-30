@@ -1,6 +1,11 @@
-import type { CSSProperties, FC, ReactElement } from 'react';
-import { getProjectColors } from '../../utils/projectColors';
+import { useSyncExternalStore, type CSSProperties, type FC, type ReactElement } from 'react';
+import { getProjectColors, getProjectColorsVersion, subscribeProjectColors } from '../../utils/projectColors';
 import { iterationProjects, type ProjectGroupable } from '../../utils/iterationGroups';
+
+/** Re-renders when the host sends a new palette assignment or a custom colour. */
+function useProjectColorRevision(): void {
+	useSyncExternalStore(subscribeProjectColors, getProjectColorsVersion, getProjectColorsVersion);
+}
 
 /**
  * Visual language of projects. A project is always shown by its marker: a small rounded square
@@ -15,19 +20,22 @@ interface ProjectMarkerProps {
 	size?: number;
 }
 
-export const ProjectMarker: FC<ProjectMarkerProps> = ({ project, size = 8 }) => (
-	<span
-		aria-hidden
-		style={{
-			display: 'inline-block',
-			width: `${size}px`,
-			height: `${size}px`,
-			borderRadius: size >= 10 ? '3px' : '2px',
-			backgroundColor: getProjectColors(project).marker,
-			flexShrink: 0
-		}}
-	/>
-);
+export const ProjectMarker: FC<ProjectMarkerProps> = ({ project, size = 8 }) => {
+	useProjectColorRevision();
+	return (
+		<span
+			aria-hidden
+			style={{
+				display: 'inline-block',
+				width: `${size}px`,
+				height: `${size}px`,
+				borderRadius: size >= 10 ? '3px' : '2px',
+				backgroundColor: getProjectColors(project).marker,
+				flexShrink: 0
+			}}
+		/>
+	);
+};
 
 interface ProjectMarkerStackProps {
 	projects: string[];
@@ -38,6 +46,7 @@ interface ProjectMarkerStackProps {
 
 /** Overlapping markers standing for several projects at once ("All projects"). */
 export const ProjectMarkerStack: FC<ProjectMarkerStackProps> = ({ projects, size = 10, max = 4 }) => {
+	useProjectColorRevision();
 	const shown = projects.slice(0, max);
 	return (
 		<span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
@@ -88,6 +97,7 @@ interface ProjectChipProps {
 
 /** A project mentioned in the UI: marker + key on a tint of the project colour. */
 const ProjectChip: FC<ProjectChipProps> = ({ project, size = 'sm', style }) => {
+	useProjectColorRevision();
 	const colors = getProjectColors(project);
 	const md = size === 'md';
 	return (

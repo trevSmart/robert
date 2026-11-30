@@ -13,6 +13,7 @@
 import { SettingsManager } from '../../SettingsManager';
 import { ErrorHandler } from '../../ErrorHandler';
 import { getProjectColors } from './projectColors';
+import { customColorsFor, orderedProjects, saveProjectPresentation } from './projectPresentation';
 
 /** Minimal subset of `vscode.Memento` used to persist the selection. */
 export interface ProjectScopeMemento {
@@ -27,6 +28,8 @@ export interface ProjectScopeState {
 	active: string | null;
 	/** Palette index of each configured project (see projectColors.ts). */
 	colors: Record<string, number>;
+	/** Hex colour the user picked, keyed by project. Missing projects keep `colors`. */
+	customColors: Record<string, string>;
 }
 
 const STORAGE_KEY = 'robert.activeProject';
@@ -89,10 +92,26 @@ export async function setActiveProject(project: string | null): Promise<ProjectS
 	return getProjectScopeState();
 }
 
+/**
+ * Saves the selector order and the custom colours, then returns the scope every view should show.
+ * Does not change which project is selected, so callers can update the presentation without
+ * reloading the data.
+ */
+export async function setProjectPresentation(order: unknown, customColors: unknown): Promise<ProjectScopeState> {
+	const settings = SettingsManager.getInstance();
+	const provider = settings.getSetting('provider');
+	await saveProjectPresentation(provider, getConfiguredProjects(), order, customColors);
+	const state = getProjectScopeState();
+	ErrorHandler.getInstance().logInfo(`Project presentation saved (${state.projects.join(', ') || 'none'}; ${Object.keys(state.customColors).length} custom colours)`, 'projectScope.setProjectPresentation');
+	return state;
+}
+
 export function getProjectScopeState(): ProjectScopeState {
-	const projects = getConfiguredProjects();
+	const configured = getConfiguredProjects();
 	const provider = SettingsManager.getInstance().getSetting('provider');
-	return { projects, active: getActiveProject(), colors: getProjectColors(provider, projects) };
+	// Colour indices are assigned from the setting order, so reordering the selector never
+	// changes the colour a project was given automatically.
+	return { projects: orderedProjects(provider, configured), active: getActiveProject(), colors: getProjectColors(provider, configured), customColors: customColorsFor(provider, configured) };
 }
 
 /** Stable cache-key prefix for the projects currently queried. */

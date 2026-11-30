@@ -4,6 +4,7 @@ import { logDebug } from '../../utils/vscodeApi';
 import { useColumnResize } from '../../hooks/useColumnResize';
 import { useTableSort } from '../../hooks/useTableSort';
 import { ProjectChips } from './ProjectChip';
+import { needsProjectColumn, useSoleProject } from '../../utils/projectsInView';
 
 interface Defect {
 	objectId: string;
@@ -104,7 +105,7 @@ const SortAscIcon = () => (
 	</svg>
 );
 
-const COLUMN_KEYS = ['formattedId', 'project', 'name', 'iteration', 'scheduleState', 'severity', 'priority'] as const;
+const COLUMN_KEYS = ['project', 'formattedId', 'name', 'iteration', 'scheduleState', 'severity', 'priority'] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
 
 const INITIAL_WIDTHS: Record<ColumnKey, number> = {
@@ -126,7 +127,13 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 		direction: 'desc'
 	});
 	const { columnWidths, startResize } = useColumnResize(INITIAL_WIDTHS);
-	const totalColumnWidth = Object.values(columnWidths).reduce((sum, width) => sum + width, 0);
+	// With one project in view every row would repeat it: the column only shows for several.
+	const soleProject = useSoleProject();
+	const showProject = needsProjectColumn(
+		defects.map(defect => defect.project),
+		soleProject
+	);
+	const totalColumnWidth = COLUMN_KEYS.reduce((sum, key) => (key === 'project' && !showProject ? sum : sum + columnWidths[key]), 0);
 	const getColumnPercent = (key: ColumnKey) => (totalColumnWidth > 0 ? (columnWidths[key] / totalColumnWidth) * 100 : 0);
 
 	const ResizeHandle: React.FC<{ colKey: ColumnKey }> = ({ colKey }) => (
@@ -291,8 +298,8 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 					}}
 				>
 					<colgroup>
+						{showProject && <col style={{ width: `${getColumnPercent('project')}%` }} />}
 						<col style={{ width: `${getColumnPercent('formattedId')}%` }} />
-						<col style={{ width: `${getColumnPercent('project')}%` }} />
 						<col style={{ width: `${getColumnPercent('name')}%` }} />
 						<col style={{ width: `${getColumnPercent('iteration')}%` }} />
 						<col style={{ width: `${getColumnPercent('scheduleState')}%` }} />
@@ -306,8 +313,8 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 								color: themeColors.titleBarActiveForeground
 							}}
 						>
+							{showProject && <SortableHeader label="Project" sortKey="project" colKey="project" />}
 							<SortableHeader label="ID" sortKey="formattedId" colKey="formattedId" />
-							<SortableHeader label="Project" sortKey="project" colKey="project" />
 							<SortableHeader label="Name" sortKey="name" colKey="name" />
 							<SortableHeader label="Sprint" sortKey="iteration" colKey="iteration" />
 							<SortableHeader label="State" sortKey="scheduleState" colKey="scheduleState" />
@@ -343,6 +350,19 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 									}
 								}}
 							>
+								{showProject && (
+									<td
+										style={{
+											padding: '10px 12px',
+											fontWeight: '300',
+											overflow: 'hidden',
+											textOverflow: 'ellipsis',
+											whiteSpace: 'nowrap'
+										}}
+									>
+										<ProjectChips projects={[defect.project]} />
+									</td>
+								)}
 								<td
 									style={{
 										padding: '10px 12px',
@@ -355,17 +375,6 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 									}}
 								>
 									{defect.formattedId}
-								</td>
-								<td
-									style={{
-										padding: '10px 12px',
-										fontWeight: '300',
-										overflow: 'hidden',
-										textOverflow: 'ellipsis',
-										whiteSpace: 'nowrap'
-									}}
-								>
-									<ProjectChips projects={[defect.project]} />
 								</td>
 								<td
 									style={{

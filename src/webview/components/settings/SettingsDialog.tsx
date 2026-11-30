@@ -6,6 +6,8 @@ import { getVsCodeApi } from '../../utils/vscodeApi';
 import { getInputBorderColor, isLightTheme } from '../../utils/themeColors';
 import Select from '../common/Select';
 import SegmentedControl from '../common/SegmentedControl';
+import Checkbox from '../common/Checkbox';
+import ProjectListInput from './ProjectListInput';
 
 /**
  * Robert's settings dialog, shared by the VS Code extension and the standalone app.
@@ -53,6 +55,12 @@ const SECTIONS: ReadonlyArray<{ id: SectionId; label: string; groups: string[] }
 	// No settings: version, host and links.
 	{ id: 'about', label: 'About', groups: [] }
 ];
+
+/** Settings holding a comma-separated project list, edited as chips (ProjectListInput). */
+const JIRA_PROJECT_KEY = 'robert.jiraProjectKey';
+const PROJECT_LIST_KEYS = new Set([JIRA_PROJECT_KEY, 'robert.rallyProjectName']);
+
+const isSectionId = (value: unknown): value is SectionId => SECTIONS.some(section => section.id === value);
 
 const sectionForGroup = (group: string): SectionId => SECTIONS.find(section => section.groups.includes(group))?.id ?? 'general';
 let requestCounter = 0;
@@ -463,17 +471,6 @@ const Input = styled.input`
 	}
 `;
 
-const Checkbox = styled.input`
-	margin: 0;
-	flex: none;
-	width: 16px;
-	height: 16px;
-	cursor: pointer;
-	&:disabled {
-		cursor: default;
-	}
-`;
-
 const InlineControls = styled.div`
 	display: flex;
 	gap: 8px;
@@ -569,7 +566,7 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 
 	let control: React.ReactNode;
 	if (field.type === 'boolean') {
-		control = <Checkbox id={id} type="checkbox" checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />;
+		control = <Checkbox id={id} checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />;
 	} else if (field.key === PROVIDER_KEY && field.enum) {
 		const options = field.enum.map(value => {
 			const logo = providerLogoUri(value);
@@ -581,6 +578,8 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 			};
 		});
 		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={value => onSave(field, value)} ariaLabel={field.label} />;
+	} else if (PROJECT_LIST_KEYS.has(field.key)) {
+		control = <ProjectListInput id={id} value={scopeValue} inherited={inherited} uppercase={field.key === JIRA_PROJECT_KEY} readOnly={readOnly} label={field.label} onChange={value => onSave(field, value)} />;
 	} else if (field.enum) {
 		const options = field.enum.map((value, index) => ({ value, label: field.enumDescriptions?.[index] ? `${value} — ${field.enumDescriptions[index]}` : value }));
 		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={value => onSave(field, value)} ariaLabel={field.label} disabled={readOnly} maxWidth="100%" />;
@@ -619,7 +618,7 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 
 	const isText = field.type !== 'boolean' && !field.enum;
 	return (
-		<Row>
+		<Row data-setting-key={field.key}>
 			<RowLayout>
 				<RowInfo>
 					<RowHead>
@@ -765,16 +764,9 @@ const AboutLinks = styled.div`
 	flex-wrap: wrap;
 	gap: 6px 18px;
 	font-size: 12px;
-	a {
-		color: var(--vscode-textLink-foreground);
-		text-decoration: none;
-	}
-	a:hover {
-		text-decoration: underline;
-	}
 `;
 
-function AboutSection({ about, onShowLogs }: { about: AboutModel; onShowLogs: () => void }) {
+function AboutSection({ about, onOpenLink, onShowLogs }: { about: AboutModel; onOpenLink: (index: number) => void; onShowLogs: () => void }) {
 	const logo = typeof window !== 'undefined' ? window.rebusLogoUri : undefined;
 	return (
 		<section>
@@ -792,10 +784,11 @@ function AboutSection({ about, onShowLogs }: { about: AboutModel; onShowLogs: ()
 				<dd>{about.host}</dd>
 			</AboutList>
 			<AboutLinks>
-				{about.links.map(link => (
-					<a key={link.url} href={link.url} target="_blank" rel="noreferrer">
+				{/* The host opens its own link by position: no URL from a message goes into the page. */}
+				{about.links.map((link, index) => (
+					<LinkButton key={link.label} type="button" onClick={() => onOpenLink(index)}>
 						{link.label}
-					</a>
+					</LinkButton>
 				))}
 				<LinkButton type="button" onClick={onShowLogs}>
 					Show logs
@@ -817,6 +810,8 @@ export function SettingsDialog() {
 	const pendingRef = useRef(new Map<string, string>());
 	const panelRef = useRef<HTMLDivElement>(null);
 	const restoreFocusRef = useRef<HTMLElement | null>(null);
+	// Settings to focus once they render (`showSettings` with `focusSettings`): the first one shown wins.
+	const focusSettingsRef = useRef<string[] | null>(null);
 	const titleId = useId();
 
 	const post = useCallback((message: Record<string, unknown>) => vscode?.postMessage(message), [vscode]);
@@ -827,6 +822,8 @@ export function SettingsDialog() {
 			switch (message?.command) {
 				case 'showSettings':
 					restoreFocusRef.current = document.activeElement as HTMLElement | null;
+					if (isSectionId(message.section)) setSection(message.section);
+					focusSettingsRef.current = Array.isArray(message.focusSettings) ? message.focusSettings.filter((key: unknown): key is string => typeof key === 'string') : null;
 					setOpen(true);
 					setStatuses({});
 					post({ command: 'settingsLoad' });
@@ -858,6 +855,17 @@ export function SettingsDialog() {
 	useEffect(() => {
 		if (open) panelRef.current?.focus();
 	}, [open]);
+
+	useEffect(() => {
+		const keys = focusSettingsRef.current;
+		const panel = panelRef.current;
+		if (!open || !state || !keys?.length || !panel) return;
+		const row = keys.map(key => panel.querySelector<HTMLElement>(`[data-setting-key="${CSS.escape(key)}"]`)).find(Boolean);
+		if (!row) return;
+		focusSettingsRef.current = null;
+		row.scrollIntoView({ block: 'nearest' });
+		(row.querySelector<HTMLElement>('input, select, textarea') ?? row.querySelector<HTMLElement>('button'))?.focus();
+	}, [open, state, section]);
 
 	const send = useCallback(
 		(statusKey: string, message: Record<string, unknown>) => {
@@ -1009,7 +1017,7 @@ export function SettingsDialog() {
 						<Note>Loading settings…</Note>
 					) : section === 'about' ? (
 						state.about ? (
-							<AboutSection about={state.about} onShowLogs={() => post({ command: 'settingsShowLogs' })} />
+							<AboutSection about={state.about} onOpenLink={index => post({ command: 'settingsOpenLink', index })} onShowLogs={() => post({ command: 'settingsShowLogs' })} />
 						) : (
 							<Note>No information available.</Note>
 						)

@@ -16,8 +16,15 @@ type Message = Record<string, unknown> & { command?: string };
 
 const REPLY_DELAY_MS = 180;
 
+/** `?projects=DSS` (comma-separated) previews a workspace configured with fewer projects. */
+const requestedProjects = (new URLSearchParams(window.location.search).get('projects') ?? '')
+	.split(',')
+	.map(project => project.trim())
+	.filter(project => PROJECTS.includes(project));
+const CONFIGURED_PROJECTS = requestedProjects.length ? requestedProjects : PROJECTS;
+
 let activeProjects: string[] | null = null;
-let projectOrder = [...PROJECTS];
+let projectOrder = [...CONFIGURED_PROJECTS];
 let customColors: Record<string, string> = {};
 let savedState: unknown;
 const recentlyViewed = [...RECENTLY_VIEWED];
@@ -28,12 +35,12 @@ function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
 }
 
 function activeProjectList(): string[] {
-	return activeProjects ?? PROJECTS;
+	return activeProjects ?? CONFIGURED_PROJECTS;
 }
 
 function projectScope() {
-	const projects = [...projectOrder.filter(project => PROJECTS.includes(project)), ...PROJECTS.filter(project => !projectOrder.includes(project))];
-	return { projects, active: activeProjects, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])), customColors: { ...customColors } };
+	const projects = [...projectOrder.filter(project => CONFIGURED_PROJECTS.includes(project)), ...CONFIGURED_PROJECTS.filter(project => !projectOrder.includes(project))];
+	return { projects, active: activeProjects, colors: Object.fromEntries(CONFIGURED_PROJECTS.map(project => [project, PROJECTS.indexOf(project)])), customColors: { ...customColors } };
 }
 
 function inScope(project: string | null | undefined): boolean {
@@ -131,9 +138,9 @@ function handle(message: Message): void {
 			return;
 		case 'setActiveProject': {
 			if (Array.isArray(message.projects)) {
-				const picked = message.projects.filter((project): project is string => typeof project === 'string' && PROJECTS.includes(project));
-				activeProjects = !picked.length || picked.length >= PROJECTS.length ? null : PROJECTS.filter(project => picked.includes(project));
-			} else if (typeof message.project === 'string' && PROJECTS.includes(message.project)) {
+				const picked = message.projects.filter((project): project is string => typeof project === 'string' && CONFIGURED_PROJECTS.includes(project));
+				activeProjects = !picked.length || picked.length >= CONFIGURED_PROJECTS.length ? null : CONFIGURED_PROJECTS.filter(project => picked.includes(project));
+			} else if (typeof message.project === 'string' && CONFIGURED_PROJECTS.includes(message.project)) {
 				activeProjects = [message.project];
 			} else {
 				activeProjects = null;
@@ -143,13 +150,13 @@ function handle(message: Message): void {
 		}
 		case 'setProjectPresentation': {
 			if (Array.isArray(message.order)) {
-				const order = message.order.filter((project): project is string => typeof project === 'string' && PROJECTS.includes(project));
-				projectOrder = [...order, ...PROJECTS.filter(project => !order.includes(project))];
+				const order = message.order.filter((project): project is string => typeof project === 'string' && CONFIGURED_PROJECTS.includes(project));
+				projectOrder = [...order, ...CONFIGURED_PROJECTS.filter(project => !order.includes(project))];
 			}
 			if (message.customColors && typeof message.customColors === 'object') {
 				customColors = {};
 				for (const [project, color] of Object.entries(message.customColors as Record<string, unknown>)) {
-					if (typeof color === 'string' && PROJECTS.includes(project)) customColors[project] = color;
+					if (typeof color === 'string' && CONFIGURED_PROJECTS.includes(project)) customColors[project] = color;
 				}
 			}
 			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
@@ -291,6 +298,8 @@ function handle(message: Message): void {
 		}
 		case 'settingsOpenNative':
 		case 'settingsShowLogs':
+		case 'settingsOpenLink':
+		case 'openEmail':
 			// eslint-disable-next-line no-console -- the browser console is the preview's only log
 			console.info(`[Robert preview] "${command}" opens VS Code's own UI, which the preview doesn't have.`);
 			return;

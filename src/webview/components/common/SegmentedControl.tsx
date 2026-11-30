@@ -90,7 +90,7 @@ const SegmentButton = styled.button<{ $active: boolean; $compact: boolean }>`
 	font-size: 12.4px;
 	font-family: inherit;
 	cursor: pointer;
-	font-weight: ${p => (p.$active ? 600 : 400)};
+	font-weight: ${p => (p.$active ? 500 : 400)};
 	background: ${p => (p.$active ? 'var(--vscode-button-background)' : 'transparent')};
 	color: ${p => (p.$active ? 'var(--vscode-button-foreground)' : 'var(--vscode-foreground)')};
 	&:hover:not(:disabled) {

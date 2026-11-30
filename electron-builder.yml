@@ -49,7 +49,7 @@ mac:
     - zip
 
 win:
-  icon: resources/icons/robert-logo4.png
+  icon: resources/icons/robert-logo.png
   target:
     - target: nsis
       arch: x64
@@ -61,7 +61,7 @@ nsis:
   perMachine: false
 
 linux:
-  icon: resources/icons/robert-logo4.png
+  icon: resources/icons/robert-logo.png
   category: Office
   target:
     - AppImage

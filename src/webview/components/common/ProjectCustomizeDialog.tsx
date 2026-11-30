@@ -11,6 +11,9 @@ import { getVsCodeApi } from '../../utils/vscodeApi';
  * the draft. A colour equal to the automatic one is not stored as a custom colour.
  */
 
+/** Settings that list the configured projects; the settings dialog focuses whichever it shows. */
+const PROJECT_SETTING_KEYS = ['robert.jiraProjectKey', 'robert.rallyProjectName'];
+
 interface ProjectCustomizeDialogProps {
 	scope: { projects: string[]; customColors?: Record<string, string> };
 	onClose: () => void;
@@ -292,6 +295,13 @@ const TextButton = styled.button`
 	}
 `;
 
+const InlineLink = styled(TextButton)`
+	padding: 0;
+	font-size: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+`;
+
 const Footer = styled.div`
 	display: flex;
 	justify-content: flex-end;
@@ -384,6 +394,12 @@ const ProjectCustomizeDialog: React.FC<ProjectCustomizeDialogProps> = ({ scope, 
 		});
 	};
 
+	// The project list itself is a setting (one key per provider): open the settings tab that holds it.
+	const openProjectSettings = () => {
+		onClose();
+		window.postMessage({ command: 'showSettings', section: 'provider', focusSettings: PROJECT_SETTING_KEYS }, '*');
+	};
+
 	const save = () => {
 		if (dirty) {
 			getVsCodeApi()?.postMessage({ command: 'setProjectPresentation', order: draft.order, customColors: draft.custom });
@@ -420,7 +436,13 @@ const ProjectCustomizeDialog: React.FC<ProjectCustomizeDialogProps> = ({ scope, 
 						×
 					</CloseButton>
 				</Header>
-				<Hint>Drag to reorder. A colour you pick replaces the one assigned automatically.</Hint>
+				<Hint>
+					Drag to reorder. A colour you pick replaces the one assigned automatically. To add or remove projects, open{' '}
+					<InlineLink type="button" onClick={openProjectSettings}>
+						Settings › Provider
+					</InlineLink>
+					.
+				</Hint>
 				<List>
 					{draft.order.map((project, index) => {
 						const color = draft.custom[project] ?? getDefaultProjectColor(project);

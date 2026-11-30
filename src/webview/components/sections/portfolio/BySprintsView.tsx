@@ -11,6 +11,7 @@ import ScreenHeader from '../../common/ScreenHeader';
 import OpenInJiraButton from '../../common/OpenInJiraButton';
 import FavoriteButton from '../../common/FavoriteButton';
 import TitleActions from '../../common/TitleActions';
+import Checkbox from '../../common/Checkbox';
 import SprintDetailsForm from '../../common/SprintDetailsForm';
 import AssigneeHoursChart from '../../common/AssigneeHoursChart';
 import '../../common/CollapsibleCard';
@@ -123,7 +124,7 @@ const BySprintsView: FC<PortfolioViewProps> = ({
 				fontWeight: '300'
 			}}
 		>
-			<input type="checkbox" checked={showAllFutureSprints} onChange={e => setShowAllFutureSprints(e.target.checked)} style={{ cursor: 'pointer' }} />
+			<Checkbox checked={showAllFutureSprints} onChange={e => setShowAllFutureSprints(e.target.checked)} />
 			<span>Show all future sprints</span>
 		</label>
 	);

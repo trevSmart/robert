@@ -69,6 +69,19 @@ const BLOCK_BOUNDARY_RE = /<\/(?:p|li|ul|ol|div|h[1-6]|tr|blockquote|table)\s*>|
 const TAG_RE = /<[^>]*>/g;
 
 /**
+ * Remove tags until none is left: one pass over `<scr<b>ipt>` would leave `<script>` behind.
+ */
+function stripTags(value: string): string {
+	let previous: string;
+	let current = value;
+	do {
+		previous = current;
+		current = current.replace(TAG_RE, '');
+	} while (current !== previous);
+	return current;
+}
+
+/**
  * Flatten a bracketed value's markup into readable plain text.
  *
  * Regex-based on purpose: the result is rendered as a React text node, never injected as HTML,
@@ -82,10 +95,7 @@ export function htmlToPlainText(value: string): string {
 	}
 
 	return (
-		value
-			.replace(LIST_ITEM_RE, '\n• ')
-			.replace(BLOCK_BOUNDARY_RE, '\n')
-			.replace(TAG_RE, '')
+		stripTags(value.replace(LIST_ITEM_RE, '\n• ').replace(BLOCK_BOUNDARY_RE, '\n'))
 			.split('\n')
 			.map(line => line.replace(/[ \t]+/g, ' ').trim())
 			// Drop the empty lines the markup leaves behind (e.g. "</p><p> </p><ol>").

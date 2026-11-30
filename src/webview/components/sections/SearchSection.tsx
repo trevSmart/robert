@@ -3,6 +3,7 @@ import { type GlobalSearchResultItem } from '../../../types/jira';
 import SearchWithTypeFilter, { type SearchType } from '../common/SearchWithTypeFilter';
 import EntityTypeBadge from '../common/EntityTypeBadge';
 import ProjectChip from '../common/ProjectChip';
+import { projectWorthShowing, useSoleProject } from '../../utils/projectsInView';
 
 export interface SearchSectionProps {
 	globalSearchTerm: string;
@@ -33,6 +34,7 @@ const SearchSection: FC<SearchSectionProps> = ({
 	globalSearchTermUsed = '',
 	onEscapeWhenEmpty
 }) => {
+	const soleProject = useSoleProject();
 	const [searchType, setSearchType] = useState<SearchType>('all');
 	const searchInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -206,6 +208,7 @@ const SearchSection: FC<SearchSectionProps> = ({
 									}}
 								>
 									<EntityTypeBadge type={item.entityType} />
+									{projectWorthShowing(item.project, soleProject) && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											fontWeight: 500,
@@ -214,7 +217,6 @@ const SearchSection: FC<SearchSectionProps> = ({
 									>
 										{highlightMatch(item.formattedId)}
 									</span>
-									{item.project && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											color: 'var(--vscode-descriptionForeground)',

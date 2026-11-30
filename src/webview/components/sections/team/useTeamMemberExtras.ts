@@ -43,7 +43,9 @@ export function useTeamMemberExtras(names: readonly string[], enabled: boolean):
 				setExtras(prev => ({ ...prev, [name]: { ...prev[name], info: { userName: data.userName ?? null, emailAddress: data.emailAddress ?? null } } }));
 			} else if (data.type === 'memberHoursHistoryLoaded') {
 				setExtras(prev => ({ ...prev, [name]: { ...prev[name], history: Array.isArray(data.history) ? data.history : [] } }));
-				waiters.current.get(name)?.();
+				// `name` comes from the message: only call what this hook stored for it.
+				const resolve = waiters.current.get(name);
+				if (typeof resolve === 'function') resolve();
 			}
 		};
 		window.addEventListener('message', handleMessage);

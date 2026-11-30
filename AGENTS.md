@@ -107,6 +107,9 @@ Robert/
 ### Multiprojecte
 - `robert.jiraProjectKey` i `robert.rallyProjectName` accepten diversos projectes separats per comes. `src/libs/provider/projectScope.ts` els interpreta (`parseProjectList`) i guarda la combinació triada al selector de la barra de navegació (`workspaceState`, clau `robert.activeProject`: `null` = tots els configurats, o una llista que n’inclou un subconjunt; un string antic es llegeix com a un sol projecte). Si la selecció inclou tots els projectes configurats, es desa com a `null` per no canviar la clau de cache.
 - El selector global és un menú de caselles: es pot marcar qualsevol combinació; els canvis s’apliquen un sol cop en tancar el menú (clic a fora o Escape), no a cada clic. El text es mesura a `src/webview/utils/projectScopeSelection.ts` (`commitSelection` desa `null` quan hi són tots).
+- Amb un sol projecte configurat el selector també surt a la barra, però només el nomena (sense desplegable). Sense cap projecte configurat (Jira: tot el lloc) no surt.
+- Amb un sol projecte en vista (configurat o triat al selector) no es repeteix el projecte a cada fila: les taules amaguen la columna Project, i favorits, recents, cerca i capçaleres de detall només mostren el `ProjectChip` d'un registre d'un altre projecte. `src/webview/utils/projectsInView.ts` (`useSoleProject`, `needsProjectColumn`, `projectWorthShowing`) ho decideix; `readProjectScope` l'alimenta. Quan es mostra, el projecte va abans del codi de l'ítem (primera columna de les taules).
+- «Customize...» enllaça a Settings › Provider: `showSettings` accepta `section` i `focusSettings` (claus de setting; enfoca la primera que es mostri).
 - Si a la barra hi ha espai, el selector s'eixampla fins al nom sencer (sostre 640px, `projectSelectorMaxWidth` a `src/webview/utils/projectSelectorWidth.ts`). Per sota de 180px lliures es queda a 180px i les pestanyes passen a l'overflow.
 - Un canvi de selecció recarrega les dades i es queda a la vista actual (`navigationAfterProjectChange`): no reobre l'sprint actual, i un detall de user story o de defecte torna a la seva llista.
 - En llegir l'abast (`getActiveProjects`, `getProjectScopeState`), la selecció desada es talla contra els projectes configurats del provider actiu. Un projecte eliminat o un canvi Jira/Rally no es continua consultant; en tornar al provider anterior, el subconjunt es recupera.
@@ -267,7 +270,8 @@ A l'app standalone el mateix canal s'escriu a `<userData>/logs/robert.log` (men�
 
 ### Recursos
 - **robert-logo-simple.png**: Logo de Robert per a l'activity bar
-- **robert-logo.png**: Logo de Robert per a les webviews
+- **robert-logo.png**: Logo de Robert (rajola fosca amb el monograma en gradient): marketplace, icona de l'app standalone (Windows/Linux) i totes les webviews (landing, pantalla del logo, About). És l'únic logo de color; no n'hi ha cap versió clara.
+- **robert-logo-macos.png**: Icona de l'app standalone a macOS (mateix logo amb el marge de les icones de macOS)
 
 ## 🔒 Seguretat i Configuració
 

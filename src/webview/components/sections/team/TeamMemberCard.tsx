@@ -1,5 +1,6 @@
 import type { CSSProperties, FC } from 'react';
 import Avatar from '../../common/Avatar';
+import EmailLink from '../../common/EmailLink';
 import type { TeamMember } from '../TeamSection';
 import { progressColor, type SprintHoursPoint } from './teamShared';
 import type { TeamMemberExtras } from './useTeamMemberExtras';
@@ -144,11 +145,7 @@ const TeamMemberCard: FC<TeamMemberCardProps> = ({ member, active, sprintName, e
 									{userName}
 								</span>
 							)}
-							{emailAddress && (
-								<a href={`mailto:${emailAddress}`} onClick={event => event.stopPropagation()} style={{ ...ellipsis, fontSize: '11px', color: 'var(--vscode-textLink-foreground)', textDecoration: 'none' }} title={emailAddress}>
-									{emailAddress}
-								</a>
-							)}
+							{emailAddress && <EmailLink email={emailAddress} stopPropagation style={{ fontSize: '11px' }} />}
 							{!userName && !emailAddress && <span style={{ ...mutedText, fontSize: '11px' }}>—</span>}
 						</>
 					)}

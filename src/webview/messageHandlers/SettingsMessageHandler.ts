@@ -52,6 +52,9 @@ export class SettingsMessageHandler {
 			case 'settingsShowLogs':
 				await vscode.commands.executeCommand('robert.showOutput');
 				return true;
+			case 'settingsOpenLink':
+				await this.openAboutLink(message?.index);
+				return true;
 			case 'settingsOpenNative':
 				await this.openNativeSettings(message?.scope === 'workspace' ? 'workspace' : 'user');
 				return true;
@@ -77,6 +80,21 @@ export class SettingsMessageHandler {
 
 	private async postState(webview: vscode.Webview): Promise<void> {
 		await webview.postMessage(this.service.buildState());
+	}
+
+	/** Opens one of the About links. The webview names it by position; the URL is the host's own. */
+	private async openAboutLink(index: unknown): Promise<void> {
+		const link = Number.isInteger(index) ? this.service.getAboutModel().links[index as number] : undefined;
+		if (!link || !/^https?:\/\//i.test(link.url)) {
+			this.errorHandler.logWarning('Refused to open an About link that is not one of the listed web links', 'SettingsMessageHandler');
+			return;
+		}
+		try {
+			this.errorHandler.logInfo(`Opening ${link.label} in the browser`, 'SettingsMessageHandler');
+			await vscode.env.openExternal(vscode.Uri.parse(link.url));
+		} catch (error) {
+			this.errorHandler.logWarning(`Could not open ${link.label}: ${error instanceof Error ? error.message : String(error)}`, 'SettingsMessageHandler');
+		}
 	}
 
 	/** Opens VS Code's own Settings editor filtered to Robert (extension only; no-op in the standalone app). */

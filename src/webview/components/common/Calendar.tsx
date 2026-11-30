@@ -1605,7 +1605,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 															>
 																{markerProjects.slice(0, 3).map(project => (
 																	// A white ring keeps the marker visible on a bar of a similar colour.
-																	<span key={project} style={{ display: 'inline-flex', borderRadius: '2px', boxShadow: '0 0 0 1px #ffffff' }}>
+																	<span key={project} style={{ display: 'inline-flex', borderRadius: '2px', boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.4)' }}>
 																		<ProjectMarker project={project} size={Math.max(3, Math.round(barHeight - 4))} />
 																	</span>
 																))}

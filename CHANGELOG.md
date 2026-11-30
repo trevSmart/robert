@@ -12,7 +12,7 @@
 * Project column in the sprint and defect lists, and project badge on the defect detail
 * With several projects in view, the project comes first: it is the first column of the user story, defect and sprint tables, and its chip goes before the item id in favorites, recently viewed, search and detail headers
 * With a single project in view (one configured, or one picked in the selector) the project is not repeated on every row: tables drop the Project column and lists drop the project chip. A record of another project (e.g. a favorite saved with another selection) still shows it
-* Sprint bars on the Home calendar start with a marker in their project's colour, ringed in white so it stands out on any bar (one per project when a sprint is shared), on their first day and on each week they continue into. Not shown with a single project in view
+* Sprint bars on the Home calendar start with a marker in their project's colour, with a soft white ring so it stands out on any bar (one per project when a sprint is shared), on their first day and on each week they continue into. Not shown with a single project in view
 * **Customize...** links to **Settings › Provider**, where projects are added or removed, and focuses the project setting
 * User stories and defects opened by id (favorites, recently viewed, search) load from any configured project, whatever the selector shows
 

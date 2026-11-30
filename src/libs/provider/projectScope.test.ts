@@ -14,7 +14,21 @@ vi.mock('../../ErrorHandler', () => ({
 import { resetProjectColorsForTests } from './projectColors';
 import { initProjectPresentation, resetProjectPresentationForTests } from './projectPresentation';
 import { resetSiteProjects, setSiteProjects } from './siteProjects';
-import { getActiveProjects, getActiveSelection, getConfiguredProjects, getProjectScopeState, getSelectableProjects, initProjectScope, normalizeProjectSelection, parseProjectList, projectScopeKey, resetProjectScopeForTests, sameProjectSelection, setActiveProjects, setProjectPresentation } from './projectScope';
+import {
+	getActiveProjects,
+	getActiveSelection,
+	getConfiguredProjects,
+	getProjectScopeState,
+	getSelectableProjects,
+	initProjectScope,
+	normalizeProjectSelection,
+	parseProjectList,
+	projectScopeKey,
+	resetProjectScopeForTests,
+	sameProjectSelection,
+	setActiveProjects,
+	setProjectPresentation
+} from './projectScope';
 
 function memento(initial: Record<string, unknown> = {}) {
 	const store = { ...initial };

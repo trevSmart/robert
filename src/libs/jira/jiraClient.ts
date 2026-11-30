@@ -67,8 +67,21 @@ export async function jiraRequest<T = any>(path: string, init: { method?: string
 
 /**
  * Ejecuta una JQL paginando con nextPageToken hasta agotar resultados o alcanzar `max`.
+ * When `onProgress` is set, the approximate result count is read first so each page can
+ * report how far the query has got (`loaded` of `total`, both capped by `max`).
  */
-export async function searchIssues(jql: string, fields: string[], max = 1000): Promise<any[]> {
+export async function searchIssues(jql: string, fields: string[], max = 1000, onProgress?: (loaded: number, total: number) => void): Promise<any[]> {
+	let total = 0;
+	if (onProgress) {
+		try {
+			const count = await jiraRequest<{ count?: number }>('/rest/api/3/search/approximate-count', { method: 'POST', body: { jql } });
+			if (typeof count?.count === 'number' && count.count >= 0) total = Math.min(max, count.count);
+		} catch (error) {
+			errorHandler.logDebug(`Approximate issue count unavailable: ${error instanceof Error ? error.message : String(error)}`, 'jiraClient.searchIssues');
+		}
+		onProgress(0, total);
+	}
+
 	const issues: any[] = [];
 	let nextPageToken: string | undefined;
 	do {
@@ -83,6 +96,11 @@ export async function searchIssues(jql: string, fields: string[], max = 1000): P
 		});
 		issues.push(...(page.issues ?? []));
 		nextPageToken = page.isLast ? undefined : page.nextPageToken;
+		if (onProgress) {
+			const loaded = Math.min(issues.length, max);
+			const known = total > 0 ? total : nextPageToken ? 0 : loaded;
+			onProgress(loaded, known);
+		}
 	} while (nextPageToken && issues.length < max);
 	errorHandler.logDebug(`Jira JQL returned ${issues.length} issues: ${jql}`, 'jiraClient.searchIssues');
 	return issues.slice(0, max);

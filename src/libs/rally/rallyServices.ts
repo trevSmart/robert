@@ -1,5 +1,6 @@
 import { rallyData, rallyDataMeta, stampRallyData } from '../../extension.js';
 import { ttlFor, isStale, type CacheEntity } from '../cache/ttlConfig';
+import { singleFlight } from '../cache/singleFlight';
 import type { Attachment } from '../../types/jira';
 import type { RallyApiObject, RallyApiResult, RallyProject, RallyQuery, RallyQueryBuilder, RallyQueryOptions, RallyQueryParams, RallyUser, RallyUserStory, RallyIteration, RallyDefect, User, GlobalSearchResultItem } from '../../types/rally';
 import { getRallyApi, queryUtils, validateRallyConfiguration, getProjectIds, getProjectScopeQuery, clearUtilsCaches } from './utils';
@@ -886,6 +887,11 @@ export async function getIterations(query: RallyQueryParams = {}, limit: number 
 		}
 	}
 
+	// Share one API read with a prefetch started while the welcome animation plays.
+	return singleFlight(`rally:iterations:${cacheKey}:${limit ?? ''}:${iterationsTtl}`, () => loadRallyIterations(query, limit, cacheKey, iterationsCacheMgr));
+}
+
+async function loadRallyIterations(query: RallyQueryParams, limit: number | null, cacheKey: string, iterationsCacheMgr: ReturnType<typeof getIterationsCacheManager>) {
 	const rallyApi = getRallyApi();
 
 	//Si no hi ha filtres o no tenim dades suficients, anem a l'API

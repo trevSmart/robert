@@ -1,5 +1,7 @@
 import { jiraData, jiraDataMeta, stampJiraData } from '../../extension.js';
 import { ttlFor, isStale, type CacheEntity } from '../cache/ttlConfig';
+import { singleFlight } from '../cache/singleFlight';
+import { clearIterationLoadProgress, publishIterationLoadProgress } from './iterationLoadProgress';
 import type { Attachment, JiraProject, JiraUser, JiraUserStory, GlobalSearchResultItem } from '../../types/jira';
 import { validateJiraConfiguration, clearUtilsCaches } from './utils';
 import { getJiraSettings, jiraRequest, searchIssues, projectJql, quoteJql } from './jiraClient';
@@ -388,25 +390,54 @@ export async function getProjects(query: Record<string, unknown> = {}, limit: nu
 /** Upper bound on the site projects loaded for the selector (pages of 100). */
 export const SITE_PROJECTS_MAX = 1000;
 
-/** Every project of the Jira site (key and name), kept for the project selector when no key is configured. */
-export async function getSiteProjectList(): Promise<SiteProject[]> {
+/**
+ * Every project of the Jira site (key and name), kept for the project selector when no key is configured.
+ * `onPage` runs after each page and once with the final list, so a loading view can show projects as they arrive.
+ * A call made while a previous one is still paging joins it and receives the pages still to come.
+ */
+let siteListFlight: Promise<SiteProject[]> | undefined;
+const sitePageListeners = new Set<(projects: SiteProject[], total: number) => void>();
+
+export function getSiteProjectList(onPage?: (projects: SiteProject[], total: number) => void): Promise<SiteProject[]> {
+	if (onPage) sitePageListeners.add(onPage);
+	if (!siteListFlight) {
+		const flight = readSiteProjectPages((snapshot, total) => {
+			for (const listener of [...sitePageListeners]) listener(snapshot, total);
+		}).finally(() => {
+			siteListFlight = undefined;
+			sitePageListeners.clear();
+		});
+		siteListFlight = flight;
+	}
+	return siteListFlight;
+}
+
+/** `total` from Jira, never above the cap. Unknown until the payload says so, or the last page. */
+function reportedSiteTotal(total: number | undefined, loaded: number, isLast: boolean): number {
+	if (typeof total === 'number' && total > 0) return Math.min(total, SITE_PROJECTS_MAX);
+	return isLast ? loaded : 0;
+}
+
+async function readSiteProjectPages(onPage: (projects: SiteProject[], total: number) => void): Promise<SiteProject[]> {
 	await ensureConfigured();
 	const projects: SiteProject[] = [];
 	let startAt = 0;
+	let knownTotal = 0;
 	while (projects.length < SITE_PROJECTS_MAX) {
 		const page = startAt;
-		const response = await callJira(
-			() => jiraRequest<{ values?: Array<{ key: string; name: string }>; isLast?: boolean }>(`/rest/api/3/project/search?startAt=${page}&maxResults=100&orderBy=key`),
-			'Loading projects...'
-		);
+		const response = await callJira(() => jiraRequest<{ values?: Array<{ key: string; name: string }>; isLast?: boolean; total?: number }>(`/rest/api/3/project/search?startAt=${page}&maxResults=100&orderBy=key`), 'Loading projects...');
 		const values = response.values ?? [];
 		if (!values.length) break;
 		projects.push(...values.map(value => ({ key: value.key, name: value.name })));
 		startAt += values.length;
-		if (response.isLast) break;
+		const isLast = Boolean(response.isLast) || projects.length >= SITE_PROJECTS_MAX;
+		knownTotal = reportedSiteTotal(response.total, projects.length, isLast);
+		if (isLast) break;
+		onPage(projects.slice(), knownTotal);
 	}
 	const result = projects.slice(0, SITE_PROJECTS_MAX);
 	setSiteProjects(result);
+	onPage(result, reportedSiteTotal(knownTotal, result.length, true));
 	return result;
 }
 
@@ -466,52 +497,61 @@ export async function getIterations(query: Record<string, unknown> = {}, limit: 
 		};
 	}
 
-	await ensureConfigured();
+	// The welcome animation's prefetch and the view's own load call this together.
+	// One flight, so the animation time is not followed by a second copy of the same query.
+	return singleFlight(`jira:iterations:${cacheKey}:${limit ?? ''}:${iterationsTtl}`, async () => {
+		try {
+			await ensureConfigured();
+			publishIterationLoadProgress({ loaded: 0, total: 0 });
 
-	// Jira has no iteration entity in the project API: the sprints are the values of
-	// customfield_10020 across the project's issues. Their hours are the original estimates
-	// of the stories whose current sprint is the sprint.
-	const issues = await callJira(() => searchIssues(`${projectJql()} AND sprint is not EMPTY ORDER BY created DESC`, ['issuetype', 'project', JIRA_FIELDS.sprint, 'aggregatetimeoriginalestimate'], 5000), 'Loading sprints...');
+			// Jira has no iteration entity in the project API: the sprints are the values of
+			// customfield_10020 across the project's issues. Their hours are the original estimates
+			// of the stories whose current sprint is the sprint.
+			const issues = await callJira(() => searchIssues(`${projectJql()} AND sprint is not EMPTY ORDER BY created DESC`, ['issuetype', 'project', JIRA_FIELDS.sprint, 'aggregatetimeoriginalestimate'], 5000, (loaded, total) => publishIterationLoadProgress({ loaded, total })), 'Loading sprints...');
 
-	const byId = new Map<string, any>();
-	for (const issue of issues) {
-		for (const sprint of sprintsOf(issue)) {
-			const id = String(sprint.id);
-			if (!byId.has(id)) {
-				byId.set(id, {
-					objectId: id,
-					name: sprint.name,
-					startDate: sprint.startDate ?? '',
-					endDate: sprint.endDate ?? '',
-					state: ITERATION_STATE_BY_SPRINT_STATE[sprint.state] ?? sprint.state ?? 'Unknown',
-					project: issue.fields.project?.key ?? getActiveProjects()[0] ?? null,
-					projects: [],
-					taskEstimateTotal: 0,
-					_ref: `/iteration/${id}`
-				});
+			const byId = new Map<string, any>();
+			for (const issue of issues) {
+				for (const sprint of sprintsOf(issue)) {
+					const id = String(sprint.id);
+					if (!byId.has(id)) {
+						byId.set(id, {
+							objectId: id,
+							name: sprint.name,
+							startDate: sprint.startDate ?? '',
+							endDate: sprint.endDate ?? '',
+							state: ITERATION_STATE_BY_SPRINT_STATE[sprint.state] ?? sprint.state ?? 'Unknown',
+							project: issue.fields.project?.key ?? getActiveProjects()[0] ?? null,
+							projects: [],
+							taskEstimateTotal: 0,
+							_ref: `/iteration/${id}`
+						});
+					}
+					const projectKey = issue.fields.project?.key;
+					const sprintProjects: string[] = byId.get(id).projects;
+					if (projectKey && !sprintProjects.includes(projectKey)) {
+						sprintProjects.push(projectKey);
+					}
+				}
+				const current = currentSprintOf(issue);
+				if (current && !isSubtaskIssueType(issue.fields.issuetype)) {
+					byId.get(String(current.id)).taskEstimateTotal += hours(issue.fields.aggregatetimeoriginalestimate);
+				}
 			}
-			const projectKey = issue.fields.project?.key;
-			const sprintProjects: string[] = byId.get(id).projects;
-			if (projectKey && !sprintProjects.includes(projectKey)) {
-				sprintProjects.push(projectKey);
+
+			let iterations = Array.from(byId.values()).sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+			if (limit) {
+				iterations = iterations.slice(0, limit);
 			}
+
+			jiraData.iterations = iterations as any;
+			stampJiraData('iterations');
+			iterationsCacheMgr.set(cacheKey, iterations, ttlFor('iterations'));
+
+			return { iterations, source: 'api' as const, count: iterations.length };
+		} finally {
+			clearIterationLoadProgress();
 		}
-		const current = currentSprintOf(issue);
-		if (current && !isSubtaskIssueType(issue.fields.issuetype)) {
-			byId.get(String(current.id)).taskEstimateTotal += hours(issue.fields.aggregatetimeoriginalestimate);
-		}
-	}
-
-	let iterations = Array.from(byId.values()).sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
-	if (limit) {
-		iterations = iterations.slice(0, limit);
-	}
-
-	jiraData.iterations = iterations as any;
-	stampJiraData('iterations');
-	iterationsCacheMgr.set(cacheKey, iterations, ttlFor('iterations'));
-
-	return { iterations, source: 'api', count: iterations.length };
+	});
 }
 
 /** Busca el sprint objectiu: l'indicat, o el sprint actiu/en curs per dates. */

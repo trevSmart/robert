@@ -191,7 +191,8 @@ export function activate(context: vscode.ExtensionContext) {
 		})
 	);
 
-	// Prefetch Jira data on activation to warm the cache; refresh status bar when done
+	// Prefetch provider data on activation. When the welcome animation is enabled this
+	// overlaps the video; opening the view joins the same prefetch instead of starting again.
 	void credentialsReady.then(() => webviewProvider.prefetchJiraData('activation')).then(() => updateStatusBarItem(statusBarItem, 'idle', errorHandler));
 
 	// If in debug mode, perform additional actions

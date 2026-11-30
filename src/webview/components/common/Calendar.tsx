@@ -1635,7 +1635,8 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 						justifyContent: 'flex-end',
 						alignItems: 'flex-start',
 						// Several projects: one column per project group, side by side, wrapping when narrow.
-						gap: '16px 36px'
+						// Column gap stays tight so a third group fits before the row wraps.
+						gap: '16px 20px'
 					}}
 				>
 					{legendGroups.map(group => (

@@ -8,7 +8,7 @@
  *
  * Preview only: never imported by the extension or the standalone app.
  */
-import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
+import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, revisionsOf, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
 import type { UserStory } from '../../types/rally';
 import { applySettingsWrite, settingsState } from './mockSettings';
 
@@ -63,6 +63,16 @@ function projectScope() {
 	}
 	const projects = [...projectOrder.filter(project => CONFIGURED_PROJECTS.includes(project)), ...CONFIGURED_PROJECTS.filter(project => !projectOrder.includes(project))];
 	return { projects, active: activeProjects, colors: Object.fromEntries(CONFIGURED_PROJECTS.map(project => [project, PROJECTS.indexOf(project)])), customColors: { ...customColors } };
+}
+
+/** Projects the loading view should name for the scope currently in the preview. */
+function loadingProjects(): Array<{ key: string; name?: string }> {
+	const scope = projectScope();
+	const names = 'names' in scope ? scope.names : undefined;
+	return (scope.active ?? scope.projects).map(key => {
+		const name = names?.[key];
+		return name && name !== key ? { key, name } : { key };
+	});
 }
 
 function inScope(project: string | null | undefined): boolean {
@@ -202,7 +212,19 @@ function handle(message: Message): void {
 				});
 				return;
 			}
-			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
+			const slow = params.get('projectLoad') === 'slow';
+			if (slow && SITE_MODE) {
+				const all = SITE_PROJECTS.map(key => ({ key, name: SITE_NAMES[key] }));
+				reply({ command: 'projectDataLoading', phase: 'site', projects: [], listComplete: false, done: 0, total: 0 }, 0);
+				reply({ command: 'projectDataLoading', phase: 'site', projects: all.slice(0, 12), listComplete: false, done: 12, total: all.length }, 700);
+				reply({ command: 'projectDataLoading', phase: 'data', projects: all, listComplete: true, projectScope: projectScope(), done: 80, total: 400 }, 1400);
+				reply({ command: 'projectDataLoading', phase: 'data', done: 240, total: 400, listComplete: true }, 2200);
+				reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false }, 3200);
+				return;
+			}
+			const loading = loadingProjects();
+			reply({ command: 'projectDataLoading', phase: 'data', projects: loading, listComplete: true, projectScope: projectScope(), done: 0, total: Math.max(loading.length, 1) }, 0);
+			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false }, slow ? 2800 : REPLY_DELAY_MS);
 			return;
 		}
 		case 'getJiraCurrentUser':
@@ -248,7 +270,12 @@ function handle(message: Message): void {
 		}
 		case 'getUserStoryRevisionsCount': {
 			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryObjectId);
-			reply({ type: 'revisionsCountLoaded', objectId: message.userStoryObjectId, count: story?.revisionsCount ?? 0 });
+			reply({ type: 'revisionsCountLoaded', objectId: message.userStoryObjectId, count: story ? revisionsOf(story).length : 0 });
+			return;
+		}
+		case 'getUserStoryRevisions': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryObjectId);
+			reply({ type: 'revisionsLoaded', revisions: story ? revisionsOf(story) : [] });
 			return;
 		}
 		case 'loadUserStoryByObjectId':

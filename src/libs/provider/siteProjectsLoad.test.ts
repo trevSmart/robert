@@ -74,6 +74,14 @@ describe('loadSiteProjectsIfNeeded', () => {
 		expect(getSiteProjectList).toHaveBeenCalledTimes(1);
 	});
 
+	it('forwards a page callback to the site list', async () => {
+		getSiteProjectList.mockResolvedValue([]);
+		const onPage = vi.fn();
+		const { loadSiteProjectsIfNeeded } = await import('./index.js');
+		await loadSiteProjectsIfNeeded(onPage);
+		expect(getSiteProjectList).toHaveBeenCalledWith(onPage);
+	});
+
 	it('resolves and logs a warning when the load fails', async () => {
 		getSiteProjectList.mockRejectedValue(new Error('boom'));
 		const { loadSiteProjectsIfNeeded } = await import('./index.js');

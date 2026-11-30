@@ -18,7 +18,7 @@ import { validateRallyConfiguration } from '../rally/utils';
 import { SettingsManager } from '../../SettingsManager';
 import { ErrorHandler } from '../../ErrorHandler';
 import { getConfiguredProjects } from './projectScope';
-import { getSiteProjects } from './siteProjects';
+import { getSiteProjects, type SiteProject } from './siteProjects';
 import { jiraData, jiraDataMeta, rallyData, rallyDataMeta } from '../../extension.js';
 
 export type ProviderId = 'jira' | 'rally';
@@ -78,12 +78,12 @@ export const validateConfiguration: typeof validateJiraConfiguration = (...args)
  * Jira without a configured project key: loads the site's projects once so the selector can list
  * them. A failure is logged and ignored: it must never break the data load.
  */
-export async function loadSiteProjectsIfNeeded(): Promise<void> {
+export async function loadSiteProjectsIfNeeded(onPage?: (projects: SiteProject[], total: number) => void): Promise<void> {
 	if (isRally() || getConfiguredProjects().length > 0 || getSiteProjects() !== null) {
 		return;
 	}
 	try {
-		await jira.getSiteProjectList();
+		await jira.getSiteProjectList(onPage);
 	} catch (error) {
 		ErrorHandler.getInstance().logWarning(`Could not load the Jira site projects: ${error instanceof Error ? error.message : String(error)}`, 'provider.loadSiteProjectsIfNeeded');
 	}

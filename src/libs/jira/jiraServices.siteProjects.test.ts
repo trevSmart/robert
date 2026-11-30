@@ -44,9 +44,7 @@ describe('site projects', () => {
 	});
 
 	it('pages until isLast', async () => {
-		jiraRequest
-			.mockResolvedValueOnce({ values: [{ key: 'A', name: 'Alpha', id: '1' }], isLast: false })
-			.mockResolvedValueOnce({ values: [{ key: 'B', name: 'Beta', id: '2' }], isLast: true });
+		jiraRequest.mockResolvedValueOnce({ values: [{ key: 'A', name: 'Alpha', id: '1' }], isLast: false }).mockResolvedValueOnce({ values: [{ key: 'B', name: 'Beta', id: '2' }], isLast: true });
 		const { getSiteProjectList } = await import('./jiraServices.js');
 
 		const result = await getSiteProjectList();
@@ -58,6 +56,40 @@ describe('site projects', () => {
 		expect(jiraRequest).toHaveBeenCalledTimes(2);
 		expect(jiraRequest.mock.calls[1][0]).toContain('startAt=1');
 		expect(setSiteProjects).toHaveBeenCalledWith(result);
+	});
+
+	it('reports each page with how many projects Jira says exist', async () => {
+		jiraRequest.mockResolvedValueOnce({ values: [{ key: 'A', name: 'Alpha' }], isLast: false, total: 2 }).mockResolvedValueOnce({ values: [{ key: 'B', name: 'Beta' }], isLast: true, total: 2 });
+		const pages: Array<{ keys: string[]; total: number }> = [];
+		const { getSiteProjectList } = await import('./jiraServices.js');
+
+		await getSiteProjectList((found, total) => pages.push({ keys: found.map(project => project.key), total }));
+
+		expect(pages).toEqual([
+			{ keys: ['A'], total: 2 },
+			{ keys: ['A', 'B'], total: 2 }
+		]);
+	});
+
+	it('pages the site once when a second caller joins, and still reports the final list', async () => {
+		let release: (value: unknown) => void = () => undefined;
+		jiraRequest.mockImplementation(
+			() =>
+				new Promise(resolve => {
+					release = resolve;
+				})
+		);
+		const pages: string[][] = [];
+		const { getSiteProjectList } = await import('./jiraServices.js');
+
+		const first = getSiteProjectList();
+		const second = getSiteProjectList(found => pages.push(found.map(project => project.key)));
+		await vi.waitFor(() => expect(jiraRequest).toHaveBeenCalledTimes(1));
+		release({ values: [{ key: 'A', name: 'Alpha' }], isLast: true });
+
+		await expect(Promise.all([first, second])).resolves.toEqual([[{ key: 'A', name: 'Alpha' }], [{ key: 'A', name: 'Alpha' }]]);
+		expect(jiraRequest).toHaveBeenCalledTimes(1);
+		expect(pages).toEqual([['A']]);
 	});
 
 	it('stops at SITE_PROJECTS_MAX', async () => {

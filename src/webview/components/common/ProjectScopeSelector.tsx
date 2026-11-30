@@ -558,7 +558,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 
 	const focusInsideMenu = (target: EventTarget | null) => target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target));
 
-	const onFocusOut = (event: React.FocusEvent) => {
+	const closeWhenFocusLeaves = (event: React.FocusEvent) => {
 		if (!expanded || focusInsideMenu(event.relatedTarget)) return;
 		closeMenu(false);
 	};
@@ -701,7 +701,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				$upwards={Boolean(placement?.openUpwards)}
 				$closing={closing}
 				$searchable={searchable}
-				onFocusOut={onFocusOut}
+				onBlur={closeWhenFocusLeaves}
 				style={placement ? { top: placement.top, left: placement.left, maxHeight: placement.maxHeight } : { top: 0, left: 0, visibility: 'hidden' as const }}
 			>
 				{searchable ? (
@@ -760,7 +760,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				title={title}
 				$open={expanded}
 				onClick={() => (expanded ? closeMenu(true) : openMenu())}
-				onFocusOut={onFocusOut}
+				onBlur={closeWhenFocusLeaves}
 				onKeyDown={event => {
 					if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey) {
 						event.preventDefault();

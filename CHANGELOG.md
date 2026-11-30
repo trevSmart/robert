@@ -44,6 +44,7 @@
 * Each setting is saved on its own (checkboxes and selects at once, text on blur / Enter), and the dialog follows changes made elsewhere without overwriting them
 * Every setting, including `robert.debugMode` and `robert.showWelcomeAnimation`, can be saved in User or Workspace settings. Settings that can only be saved in User settings would show read-only in Workspace, with **Edit in User**
 * Changing the provider, its connection or its API token reloads the data (debounced), in both versions
+* The Jira project keys and Rally project names are edited as a list of chips in the project colours instead of comma-separated text: type a project and press Enter or a comma to add it (pasting "DSS, ABC" adds both; Jira keys are upper-cased), × or Backspace removes one. Each change is saved at once; `settings.json` keeps the comma-separated value
 
 ### Security
 * Store the Jira API token and the Rally API key in the OS keychain instead of settings: VS Code `SecretStorage` in the extension, `<userData>/secrets.json` encrypted with `safeStorage` in the app. Credentials are kept per connection (Jira site + email, Rally instance), so workspaces using the same connection share them and they never reach a repository

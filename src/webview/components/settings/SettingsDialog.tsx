@@ -7,6 +7,7 @@ import { getInputBorderColor, isLightTheme } from '../../utils/themeColors';
 import Select from '../common/Select';
 import SegmentedControl from '../common/SegmentedControl';
 import Checkbox from '../common/Checkbox';
+import ProjectListInput from './ProjectListInput';
 
 /**
  * Robert's settings dialog, shared by the VS Code extension and the standalone app.
@@ -54,6 +55,10 @@ const SECTIONS: ReadonlyArray<{ id: SectionId; label: string; groups: string[] }
 	// No settings: version, host and links.
 	{ id: 'about', label: 'About', groups: [] }
 ];
+
+/** Settings holding a comma-separated project list, edited as chips (ProjectListInput). */
+const JIRA_PROJECT_KEY = 'robert.jiraProjectKey';
+const PROJECT_LIST_KEYS = new Set([JIRA_PROJECT_KEY, 'robert.rallyProjectName']);
 
 const isSectionId = (value: unknown): value is SectionId => SECTIONS.some(section => section.id === value);
 
@@ -573,6 +578,8 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 			};
 		});
 		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={value => onSave(field, value)} ariaLabel={field.label} />;
+	} else if (PROJECT_LIST_KEYS.has(field.key)) {
+		control = <ProjectListInput id={id} value={scopeValue} inherited={inherited} uppercase={field.key === JIRA_PROJECT_KEY} readOnly={readOnly} label={field.label} onChange={value => onSave(field, value)} />;
 	} else if (field.enum) {
 		const options = field.enum.map((value, index) => ({ value, label: field.enumDescriptions?.[index] ? `${value} — ${field.enumDescriptions[index]}` : value }));
 		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={value => onSave(field, value)} ariaLabel={field.label} disabled={readOnly} maxWidth="100%" />;

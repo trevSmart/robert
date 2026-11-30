@@ -21,6 +21,7 @@ import AssigneeHoursChart from './common/AssigneeHoursChart';
 import './common/CollapsibleCard';
 import CollaborationSection from './sections/CollaborationSection';
 import HomeSection from './sections/HomeSection';
+import ProviderUnavailable from './ProviderUnavailable';
 import LibrarySection, { type Tutorial } from './sections/LibrarySection';
 import PortfolioSection, { type PortfolioViewType } from './sections/PortfolioSection';
 import type { UserStoryFilters } from './sections/portfolio/types';
@@ -45,6 +46,7 @@ import SettingsDialog from './settings/SettingsDialog';
 import { CenteredContainer, Container, ContentArea, GlobalStyle, SmoothScrollContent, SmoothScrollWrapper, StickyNav, SpinnerContainer, Spinner, LoadingText, TabFadeWrapper } from './common/styled';
 import { getVsCodeApi } from '../utils/vscodeApi';
 import { setWebviewProvider, useProvider } from '../utils/providerState';
+import { connectionFromIterationsMessage, providerSectionBody, type ProviderConnectionState } from '../utils/providerConnectionView';
 import type { JiraTask, JiraDefect, JiraUser } from '../../types/jira';
 
 type SectionType = 'search' | 'home' | 'portfolio' | 'team' | 'library' | 'metrics' | 'collaboration' | 'test';
@@ -554,6 +556,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [iterations, setIterations] = useState<Iteration[]>(hasPreloadedData ? (preloadedData.iterations as Iteration[]) : []);
 	const [iterationsLoading, setIterationsLoading] = useState(!hasPreloadedData);
 	const [iterationsError, setIterationsError] = useState<string | null>(null);
+	const [providerConnection, setProviderConnection] = useState<ProviderConnectionState>(hasPreloadedData ? { status: 'ready' } : { status: 'pending' });
 	const [selectedIteration, setSelectedIteration] = useState<Iteration | null>(null);
 	const initialTestTabEnabled = typeof window !== 'undefined' && window.testTabEnabled === true;
 	const [debugMode, setDebugMode] = useState<boolean>(initialTestTabEnabled);
@@ -1546,6 +1549,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 		setIterations([]);
 		setIterationsLoading(false);
 		setIterationsError(null);
+		setProviderConnection({ status: 'pending' });
 		setSelectedIteration(null);
 
 		// Reset user stories
@@ -1744,6 +1748,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 				}
 				case 'iterationsLoaded':
 					setIterationsLoading(false);
+					setProviderConnection({ status: 'ready' });
 					if (message.projectScope) {
 						const nextScope = readProjectScope(message.projectScope);
 						projectScopeRef.current = nextScope;
@@ -1805,6 +1810,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 				case 'iterationsError':
 					setIterationsLoading(false);
 					setIterationsError(message.error || 'Error loading iterations');
+					setProviderConnection(connectionFromIterationsMessage(message));
 					// A restored sprint can no longer be resolved: show the sprint list (with the error).
 					if (pendingNavIterationRef.current) {
 						if (pendingNavIterationRef.current.screen === 'userStories') {
@@ -2743,11 +2749,13 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	// Memoize SubTabsBar to prevent unnecessary re-renders
 	const portfolioSubTabsBar = useMemo(() => {
 		if (activeSection !== 'portfolio') return null;
+		// The landing replaces Portfolio, so the sprint / story / defect tabs would sit over an empty connection.
+		if (providerSectionBody('portfolio', { iterationCount: iterations.length, iterationsLoading, connection: providerConnection }) === 'unavailable') return null;
 
 		const subTabs = getPortfolioSubTabs();
 		const activeSubTabId = activeSubTabBySection['portfolio'] ?? subTabs[0]?.id ?? 'bySprints';
 		return <SubTabsBar subTabs={subTabs} activeSubTabId={activeSubTabId} onSubTabChange={id => switchViewType(id as PortfolioViewType)} />;
-	}, [activeSection, activeSubTabBySection, switchViewType]);
+	}, [activeSection, activeSubTabBySection, switchViewType, iterations.length, iterationsLoading, providerConnection]);
 
 	if (!hasVsCodeApi) {
 		return (
@@ -2761,6 +2769,22 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 			</Container>
 		);
 	}
+
+	const renderProviderGate = (section: SectionType, content: React.ReactNode) => {
+		const body = providerSectionBody(section, { iterationCount: iterations.length, iterationsLoading, connection: providerConnection });
+		if (section === 'home' && body === 'loading') {
+			return (
+				<SpinnerContainer>
+					<Spinner />
+					<LoadingText>Loading sprints...</LoadingText>
+				</SpinnerContainer>
+			);
+		}
+		if (body === 'unavailable' && providerConnection.status === 'unavailable') {
+			return <ProviderUnavailable configured={providerConnection.configured} provider={providerConnection.provider} connectionError={providerConnection.connectionError} logoUri={_rebusLogoUri} onOpenSettings={() => handleViewAction('settings')} onRetry={loadIterations} />;
+		}
+		return content;
+	};
 
 	return (
 		<FavoritesContext.Provider value={favoriteKeys}>
@@ -2804,73 +2828,68 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 													onEscapeWhenEmpty={handleSearchEscapeWhenEmpty}
 												/>
 											)}
-											{renderedSection === 'home' && (
-												<>
-													{iterationsLoading && iterations.length === 0 ? (
-														<SpinnerContainer>
-															<Spinner />
-															<LoadingText>Loading sprints...</LoadingText>
-														</SpinnerContainer>
-													) : (
-														<HomeSection
-															currentDate={homeDate}
-															iterations={iterations}
-															userStories={portfolioUserStories}
-															onMonthChange={setHomeDate}
-															debugMode={debugMode}
-															currentUser={currentUser}
-															holidays={holidays}
-															onIterationClick={handleIterationClickFromHome}
-															recentlyViewedItems={recentlyViewedItems}
-															onRecentlyViewedItemClick={navigateToItem}
-															onRecentlyViewedItemDelete={handleRecentlyViewedItemDelete}
-															favoriteItems={favoriteItems}
-															onFavoriteItemClick={navigateToItem}
-															onFavoriteItemRemove={handleFavoriteItemRemove}
-															customEvents={mergedCalendarEvents}
-															onSaveCustomEvent={(event: CustomCalendarEvent) => {
-																const wasPublic = publicCalendarEvents.some(e => e.id === event.id);
-																if (event.isPublic) {
-																	sendMessage('savePublicCalendarEvent', {
-																		event
-																	});
-																} else {
-																	if (wasPublic) {
-																		// Converting public → private: remove the server copy first
-																		sendMessage('deletePublicCalendarEvent', {
-																			eventId: event.id
-																		});
-																	}
-																	sendMessage('saveCustomEvent', { event });
-																}
-															}}
-															onDeleteCustomEvent={(eventId: string) => {
-																const isPublicEvent = publicCalendarEvents.some(e => e.id === eventId);
-																if (isPublicEvent) {
+											{renderedSection === 'home' &&
+												renderProviderGate(
+													'home',
+													<HomeSection
+														currentDate={homeDate}
+														iterations={iterations}
+														userStories={portfolioUserStories}
+														onMonthChange={setHomeDate}
+														debugMode={debugMode}
+														currentUser={currentUser}
+														holidays={holidays}
+														onIterationClick={handleIterationClickFromHome}
+														recentlyViewedItems={recentlyViewedItems}
+														onRecentlyViewedItemClick={navigateToItem}
+														onRecentlyViewedItemDelete={handleRecentlyViewedItemDelete}
+														favoriteItems={favoriteItems}
+														onFavoriteItemClick={navigateToItem}
+														onFavoriteItemRemove={handleFavoriteItemRemove}
+														customEvents={mergedCalendarEvents}
+														onSaveCustomEvent={(event: CustomCalendarEvent) => {
+															const wasPublic = publicCalendarEvents.some(e => e.id === event.id);
+															if (event.isPublic) {
+																sendMessage('savePublicCalendarEvent', {
+																	event
+																});
+															} else {
+																if (wasPublic) {
+																	// Converting public → private: remove the server copy first
 																	sendMessage('deletePublicCalendarEvent', {
-																		eventId
+																		eventId: event.id
 																	});
-																} else {
-																	sendMessage('deleteCustomEvent', { eventId });
 																}
-															}}
-														/>
-													)}
-												</>
-											)}
+																sendMessage('saveCustomEvent', { event });
+															}
+														}}
+														onDeleteCustomEvent={(eventId: string) => {
+															const isPublicEvent = publicCalendarEvents.some(e => e.id === eventId);
+															if (isPublicEvent) {
+																sendMessage('deletePublicCalendarEvent', {
+																	eventId
+																});
+															} else {
+																sendMessage('deleteCustomEvent', { eventId });
+															}
+														}}
+													/>
+												)}
 
-											{renderedSection === 'team' && (
-												<TeamSection
-													teamMembers={teamMembers}
-													teamMembersLoading={teamMembersLoading}
-													teamMembersError={teamMembersError}
-													selectedTeamIteration={selectedTeamIteration}
-													onTeamIterationChange={setSelectedTeamIteration}
-													iterations={iterations}
-													currentIteration={findCurrentIteration(iterations)}
-													otherMembersLoading={teamOtherLoading}
-												/>
-											)}
+											{renderedSection === 'team' &&
+												renderProviderGate(
+													'team',
+													<TeamSection
+														teamMembers={teamMembers}
+														teamMembersLoading={teamMembersLoading}
+														teamMembersError={teamMembersError}
+														selectedTeamIteration={selectedTeamIteration}
+														onTeamIterationChange={setSelectedTeamIteration}
+														iterations={iterations}
+														currentIteration={findCurrentIteration(iterations)}
+														otherMembersLoading={teamOtherLoading}
+													/>
+												)}
 											{renderedSection === 'library' && (
 												<LibrarySection
 													selectedTutorial={selectedTutorial}
@@ -2883,108 +2902,112 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 												/>
 											)}
 
-											{renderedSection === 'metrics' && (
-												<MetricsSection
-													averageVelocity={averageVelocity}
-													completedPoints={completedPoints}
-													wip={wip}
-													blockedItems={blockedItems}
-													metricsLoading={metricsLoading}
-													velocityData={velocityData}
-													velocityLoading={velocityLoading}
-													stateDistribution={stateDistribution}
-													stateDistributionLoading={stateDistributionLoading}
-													blockedDistribution={blockedDistribution}
-													nextSprintName={nextSprintName}
-													readinessNotice={readinessNotice}
-													readinessEmptyMessage={readinessEmptyMessage}
-													selectedReadinessSprint={selectedReadinessSprint}
-													onReadinessSprintChange={setSelectedReadinessSprint}
-													sprintIterations={iterations
-														.filter(it => {
-															const nextIter = findNextIteration(iterations);
-															if (nextIter && it.objectId === nextIter.objectId) {
-																return false;
-															}
-															return true;
-														})
-														.sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
-														.map(it => ({
-															objectId: it.objectId,
-															name: it.name,
-															startDate: it.startDate,
-															endDate: it.endDate,
-															project: it.project,
-															projects: it.projects
-														}))}
-													defectsBySeverity={defectsBySeverity}
-													defectsBySeverityLoading={defectsBySeverityLoading}
-												/>
-											)}
+											{renderedSection === 'metrics' &&
+												renderProviderGate(
+													'metrics',
+													<MetricsSection
+														averageVelocity={averageVelocity}
+														completedPoints={completedPoints}
+														wip={wip}
+														blockedItems={blockedItems}
+														metricsLoading={metricsLoading}
+														velocityData={velocityData}
+														velocityLoading={velocityLoading}
+														stateDistribution={stateDistribution}
+														stateDistributionLoading={stateDistributionLoading}
+														blockedDistribution={blockedDistribution}
+														nextSprintName={nextSprintName}
+														readinessNotice={readinessNotice}
+														readinessEmptyMessage={readinessEmptyMessage}
+														selectedReadinessSprint={selectedReadinessSprint}
+														onReadinessSprintChange={setSelectedReadinessSprint}
+														sprintIterations={iterations
+															.filter(it => {
+																const nextIter = findNextIteration(iterations);
+																if (nextIter && it.objectId === nextIter.objectId) {
+																	return false;
+																}
+																return true;
+															})
+															.sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
+															.map(it => ({
+																objectId: it.objectId,
+																name: it.name,
+																startDate: it.startDate,
+																endDate: it.endDate,
+																project: it.project,
+																projects: it.projects
+															}))}
+														defectsBySeverity={defectsBySeverity}
+														defectsBySeverityLoading={defectsBySeverityLoading}
+													/>
+												)}
 
 											{renderedSection === 'collaboration' && <CollaborationSection selectedUserStoryId={selectedUserStory?.formattedId || selectedUserStory?.objectId || null} onHelpRequestsCountChange={setCollaborationHelpRequestsCount} />}
 
 											{renderedSection === 'test' && <TestSection devMode={showTestTab} sendMessage={sendMessage} />}
 
-											{renderedSection === 'portfolio' && (
-												<PortfolioSection
-													activeViewType={portfolioActiveViewType}
-													iterations={iterations}
-													iterationsLoading={iterationsLoading}
-													iterationsError={iterationsError}
-													selectedIteration={selectedIteration}
-													userStories={userStories}
-													userStoriesLoading={userStoriesLoading}
-													userStoriesError={userStoriesError}
-													selectedUserStory={selectedUserStory}
-													userStoriesHasMore={userStoriesHasMore}
-													userStoriesLoadingMore={userStoriesLoadingMore}
-													loadMoreUserStories={loadMoreUserStories}
-													portfolioUserStories={portfolioUserStories}
-													portfolioUserStoriesLoading={portfolioUserStoriesLoading}
-													portfolioUserStoriesHasMore={portfolioUserStoriesHasMore}
-													portfolioUserStoriesLoadingMore={portfolioUserStoriesLoadingMore}
-													sprintUserStories={sprintUserStories}
-													sprintUserStoriesLoading={sprintUserStoriesLoading}
-													tasks={tasks}
-													tasksLoading={tasksLoading}
-													tasksError={tasksError}
-													userStoryDefects={userStoryDefects}
-													userStoryDefectsLoading={userStoryDefectsLoading}
-													userStoryDefectsError={userStoryDefectsError}
-													userStoryDiscussions={userStoryDiscussions}
-													userStoryDiscussionsLoading={userStoryDiscussionsLoading}
-													userStoryDiscussionsError={userStoryDiscussionsError}
-													userStoryTestCases={userStoryTestCases}
-													userStoryTestCasesLoading={userStoryTestCasesLoading}
-													userStoryTestCasesError={userStoryTestCasesError}
-													defects={defects}
-													defectsLoading={defectsLoading}
-													defectsError={defectsError}
-													defectsHasMore={defectsHasMore}
-													defectsLoadingMore={defectsLoadingMore}
-													onLoadMoreDefects={loadMoreDefects}
-													selectedDefect={selectedDefect}
-													activeUserStoryTab={activeUserStoryTab}
-													currentScreen={renderedScreen}
-													onLoadIterations={loadIterations}
-													onIterationSelected={handleIterationSelectedFromPortfolio}
-													onUserStorySelected={handleUserStorySelected}
-													onLoadUserStories={loadUserStories}
-													onClearUserStories={clearUserStories}
-													onLoadTasks={loadTasks}
-													onLoadUserStoryDefects={loadUserStoryDefects}
-													onLoadDefects={loadAllDefects}
-													onDefectSelected={handleDefectSelected}
-													onBackToIterations={handleBackToIterations}
-													onBackToUserStories={handleBackToUserStories}
-													onBackToDefects={handleBackToDefects}
-													onActiveUserStoryTabChange={setActiveUserStoryTab}
-													collaborationEnabled={collaborationEnabled}
-													userStoryFilters={userStoryFilters}
-													onUserStoryFiltersChange={handleUserStoryFiltersChange}
-												/>
-											)}
+											{renderedSection === 'portfolio' &&
+												renderProviderGate(
+													'portfolio',
+													<PortfolioSection
+														activeViewType={portfolioActiveViewType}
+														iterations={iterations}
+														iterationsLoading={iterationsLoading}
+														iterationsError={iterationsError}
+														selectedIteration={selectedIteration}
+														userStories={userStories}
+														userStoriesLoading={userStoriesLoading}
+														userStoriesError={userStoriesError}
+														selectedUserStory={selectedUserStory}
+														userStoriesHasMore={userStoriesHasMore}
+														userStoriesLoadingMore={userStoriesLoadingMore}
+														loadMoreUserStories={loadMoreUserStories}
+														portfolioUserStories={portfolioUserStories}
+														portfolioUserStoriesLoading={portfolioUserStoriesLoading}
+														portfolioUserStoriesHasMore={portfolioUserStoriesHasMore}
+														portfolioUserStoriesLoadingMore={portfolioUserStoriesLoadingMore}
+														sprintUserStories={sprintUserStories}
+														sprintUserStoriesLoading={sprintUserStoriesLoading}
+														tasks={tasks}
+														tasksLoading={tasksLoading}
+														tasksError={tasksError}
+														userStoryDefects={userStoryDefects}
+														userStoryDefectsLoading={userStoryDefectsLoading}
+														userStoryDefectsError={userStoryDefectsError}
+														userStoryDiscussions={userStoryDiscussions}
+														userStoryDiscussionsLoading={userStoryDiscussionsLoading}
+														userStoryDiscussionsError={userStoryDiscussionsError}
+														userStoryTestCases={userStoryTestCases}
+														userStoryTestCasesLoading={userStoryTestCasesLoading}
+														userStoryTestCasesError={userStoryTestCasesError}
+														defects={defects}
+														defectsLoading={defectsLoading}
+														defectsError={defectsError}
+														defectsHasMore={defectsHasMore}
+														defectsLoadingMore={defectsLoadingMore}
+														onLoadMoreDefects={loadMoreDefects}
+														selectedDefect={selectedDefect}
+														activeUserStoryTab={activeUserStoryTab}
+														currentScreen={renderedScreen}
+														onLoadIterations={loadIterations}
+														onIterationSelected={handleIterationSelectedFromPortfolio}
+														onUserStorySelected={handleUserStorySelected}
+														onLoadUserStories={loadUserStories}
+														onClearUserStories={clearUserStories}
+														onLoadTasks={loadTasks}
+														onLoadUserStoryDefects={loadUserStoryDefects}
+														onLoadDefects={loadAllDefects}
+														onDefectSelected={handleDefectSelected}
+														onBackToIterations={handleBackToIterations}
+														onBackToUserStories={handleBackToUserStories}
+														onBackToDefects={handleBackToDefects}
+														onActiveUserStoryTabChange={setActiveUserStoryTab}
+														collaborationEnabled={collaborationEnabled}
+														userStoryFilters={userStoryFilters}
+														onUserStoryFiltersChange={handleUserStoryFiltersChange}
+													/>
+												)}
 										</>
 									);
 								})()}

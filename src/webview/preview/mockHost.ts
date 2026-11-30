@@ -155,9 +155,27 @@ function handle(message: Message): void {
 			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
 			return;
 		}
-		case 'loadIterations':
+		case 'loadIterations': {
+			const connection = new URLSearchParams(window.location.search).get('providerConnection');
+			if (connection === 'unconfigured') {
+				reply({ command: 'iterationsError', error: 'Please configure Jira settings first. Go to Settings and configure your Jira email, API token, base URL and project key.', needsConfiguration: true, providerUnavailable: true, configured: false, provider: 'jira', connectionError: null });
+				return;
+			}
+			if (connection === 'error') {
+				reply({
+					command: 'iterationsError',
+					error: 'Invalid Jira email/API token or insufficient permissions',
+					needsConfiguration: false,
+					providerUnavailable: true,
+					configured: true,
+					provider: 'jira',
+					connectionError: 'Invalid Jira email/API token or insufficient permissions'
+				});
+				return;
+			}
 			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
 			return;
+		}
 		case 'getJiraCurrentUser':
 			reply({ command: 'jiraCurrentUser', user: CURRENT_USER });
 			return;

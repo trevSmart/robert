@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { getProjectScopeState } from '../../libs/provider/projectScope';
+import { providerUnavailableNotice, type ProviderCredentialSnapshot } from '../../libs/provider/providerConnection';
+import { getJiraSettings } from '../../libs/jira/jiraClient';
 import { ErrorHandler } from '../../ErrorHandler';
 import {
 	getProjects,
@@ -16,7 +18,9 @@ import {
 	getMemberHoursHistory,
 	getUserStoryTests,
 	getProviderLabel,
-	updateUserStoryEstimatedHours
+	getActiveProvider,
+	updateUserStoryEstimatedHours,
+	validateConfiguration
 } from '../../libs/provider';
 import { HolidayService } from '../../libs/holidayService';
 import { SettingsManager } from '../../SettingsManager';
@@ -155,10 +159,43 @@ export class JiraMessageHandler {
 		}
 	}
 
+	/** Credentials of the active provider, used to tell "not set up" from "set up, but the call failed". */
+	private credentialSnapshot(): ProviderCredentialSnapshot {
+		const settings = SettingsManager.getInstance();
+		const jira = getJiraSettings();
+		return {
+			provider: getActiveProvider(),
+			jiraBaseUrl: jira.baseUrl,
+			jiraEmail: jira.email,
+			jiraApiToken: jira.apiToken,
+			rallyInstance: settings.getSetting('rallyInstance') || '',
+			rallyApiKey: settings.getSetting('rallyApiKey') || '',
+			rallyProjectName: settings.getSetting('rallyProjectName') || ''
+		};
+	}
+
+	/** The initial view cannot load: tell the webview, and include the cause only when a provider is configured. */
+	private postProviderUnavailable(webview: vscode.Webview, errors: string[]): void {
+		const notice = providerUnavailableNotice(this.credentialSnapshot(), errors);
+		this.errorHandler.logWarning(`${getProviderLabel()} connection unavailable (configured=${notice.configured}): ${errors.join('; ') || 'unknown error'}`, 'JiraMessageHandler.loadIterations');
+		webview.postMessage({
+			command: 'iterationsError',
+			error: notice.connectionError ?? configurationHelpMessage(),
+			needsConfiguration: !notice.configured,
+			...notice
+		});
+	}
+
 	private async handleLoadIterations(webview: vscode.Webview): Promise<void> {
 		try {
 			this.errorHandler.logInfo('Loading iterations from data provider', 'JiraMessageHandler');
 			this.errorHandler.logDebug('Webview received loadIterations command', 'JiraMessageHandler');
+
+			const validation = await validateConfiguration();
+			if (!validation.isValid) {
+				this.postProviderUnavailable(webview, validation.errors);
+				return;
+			}
 
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
@@ -191,19 +228,7 @@ export class JiraMessageHandler {
 		} catch (error) {
 			const errorMessage = error instanceof Error ? error.message : String(error);
 			this.errorHandler.handleError(error instanceof Error ? error : new Error(String(error)), 'loadIterations');
-
-			if (isConfigurationError(errorMessage)) {
-				webview.postMessage({
-					command: 'iterationsError',
-					error: configurationHelpMessage(),
-					needsConfiguration: true
-				});
-			} else {
-				webview.postMessage({
-					command: 'iterationsError',
-					error: 'Failed to load iterations'
-				});
-			}
+			this.postProviderUnavailable(webview, [errorMessage]);
 		}
 	}
 

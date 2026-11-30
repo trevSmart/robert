@@ -254,13 +254,11 @@ export class JiraMessageHandler {
 			this.errorHandler.logInfo('Loading user stories from data provider', 'JiraMessageHandler');
 			this.errorHandler.logDebug(`Webview received loadUserStories command ${message.iteration ? `for iteration: ${message.iteration}` : 'for all'}`, 'JiraMessageHandler');
 
-			// Filtre del llistat "All User Stories" (projecte i/o sprint). Es retorna dins
-			// `portfolioFilter` perquè el webview el desi a part i no trepitgi les mètriques.
-			const portfolioFilter = message.portfolioFilter as { project?: string; sprint?: string } | undefined;
+			// Filtre del llistat "All User Stories" (sprint; el projecte el fixa el selector de la barra
+			// de navegació). Es retorna dins `portfolioFilter` perquè el webview el desi a part i no
+			// trepitgi les mètriques.
+			const portfolioFilter = message.portfolioFilter as { sprint?: string } | undefined;
 			const query: Record<string, string> = message.iteration ? { Iteration: message.iteration } : {};
-			if (portfolioFilter?.project) {
-				query.Project = portfolioFilter.project;
-			}
 			if (portfolioFilter?.sprint) {
 				query.Iteration = portfolioFilter.sprint;
 			}

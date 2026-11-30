@@ -581,7 +581,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [portfolioUserStoriesLoadingMore, setPortfolioUserStoriesLoadingMore] = useState(false);
 
 	// Filtros del listado All User Stories (se aplican en el servidor por la paginación)
-	const NO_USER_STORY_FILTERS: UserStoryFilters = { project: '', sprint: '' };
+	const NO_USER_STORY_FILTERS: UserStoryFilters = { sprint: '' };
 	const [userStoryFilters, setUserStoryFilters] = useState<UserStoryFilters>(NO_USER_STORY_FILTERS);
 	const userStoryFiltersRef = useRef<UserStoryFilters>(NO_USER_STORY_FILTERS);
 	// Configured projects and the one selected in the navigation bar (null = all projects).
@@ -592,18 +592,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 		return initialScope;
 	});
 	const projectScopeRef = useRef<ProjectScope>(projectScope);
-	const [knownProjects, setKnownProjects] = useState<string[]>([]);
-	const rememberProjects = useCallback((keys: Array<string | null | undefined>) => {
-		setKnownProjects(prev => {
-			const next = new Set(prev);
-			for (const key of keys) if (key) next.add(key);
-			return next.size === prev.length ? prev : Array.from(next).sort((a, b) => a.localeCompare(b));
-		});
-	}, []);
-
-	// Project filter of All User Stories: none when the selector narrows to one project, otherwise
-	// the configured projects (or, with no project configured, the projects seen in the data).
-	const userStoryFilterProjects = useMemo(() => (projectScope.active ? [] : projectScope.projects.length ? projectScope.projects : knownProjects), [projectScope, knownProjects]);
 
 	// Sprint-filtered User Stories state
 	const [sprintUserStories, setSprintUserStories] = useState<UserStory[]>([]);
@@ -882,7 +870,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 
 	const loadAllUserStories = useCallback(
 		(filters?: UserStoryFilters) => {
-			const active = filters && (filters.project || filters.sprint) ? filters : undefined;
+			const active = filters?.sprint ? filters : undefined;
 			setPortfolioUserStoriesLoading(true);
 			setUserStoriesError(null);
 			setPortfolioUserStoriesOffset(0);
@@ -934,7 +922,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 		sendMessage({
 			command: 'loadUserStories',
 			offset: nextOffset,
-			portfolioFilter: current.project || current.sprint ? current : undefined
+			portfolioFilter: current.sprint ? current : undefined
 		});
 	}, [sendMessage, portfolioUserStoriesOffset]);
 
@@ -1736,7 +1724,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 						setActiveSection(section);
 						userStoryFiltersRef.current = NO_USER_STORY_FILTERS;
 						setUserStoryFilters(NO_USER_STORY_FILTERS);
-						setKnownProjects([]);
 						setTimeout(() => {
 							loadIterations();
 						}, 100);
@@ -1752,8 +1739,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					}
 					if (message.iterations) {
 						setIterations(message.iterations);
-						rememberProjects(message.iterations.flatMap((it: { projects?: string[] }) => it.projects ?? []));
-						rememberProjects(message.iterations.map((it: Iteration) => (it as { project?: string | null }).project));
 						setIterationsError(null);
 						const debugModeEnabled = Boolean(message.debugMode);
 						setDebugMode(debugModeEnabled);
@@ -1877,13 +1862,12 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 						// Portfolio All User Stories context - update portfolio state
 						const responseFilter: UserStoryFilters | null = message.portfolioFilter
 							? {
-									project: message.portfolioFilter.project ?? '',
 									sprint: message.portfolioFilter.sprint ?? ''
 								}
 							: null;
 						const currentFilter = userStoryFiltersRef.current;
-						const hasActiveFilter = Boolean(currentFilter.project || currentFilter.sprint);
-						if (responseFilter && (responseFilter.project !== currentFilter.project || responseFilter.sprint !== currentFilter.sprint)) {
+						const hasActiveFilter = Boolean(currentFilter.sprint);
+						if (responseFilter && responseFilter.sprint !== currentFilter.sprint) {
 							// Respuesta de un filtro anterior: se descarta.
 							break;
 						}
@@ -1892,7 +1876,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 							userStoryFiltersRef.current = NO_USER_STORY_FILTERS;
 							setUserStoryFilters(NO_USER_STORY_FILTERS);
 						}
-						rememberProjects((message.userStories ?? []).map((s: UserStory) => s.project));
 						setPortfolioUserStoriesLoading(false);
 						setPortfolioUserStoriesLoadingMore(false);
 						if (message.userStories) {
@@ -2529,7 +2512,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					// userStoriesError is shared with the sprint lists, so it is not used to block this load;
 					// the attempt key already prevents retry loops after a failure. An empty list under an
 					// active filter is a real result: reloading it unfiltered would drop the user's filter.
-					allUserStories: { count: portfolioUserStories.length || (userStoryFilters.project || userStoryFilters.sprint ? 1 : 0), loading: portfolioUserStoriesLoading, error: false },
+					allUserStories: { count: portfolioUserStories.length || (userStoryFilters.sprint ? 1 : 0), loading: portfolioUserStoriesLoading, error: false },
 					allDefects: { count: defects.length, loading: defectsLoading, error: Boolean(defectsError) },
 					teamMembers: { count: teamMembers.length, loading: teamMembersLoading, error: Boolean(teamMembersError) }
 				}
@@ -2984,7 +2967,6 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 													onActiveUserStoryTabChange={setActiveUserStoryTab}
 													collaborationEnabled={collaborationEnabled}
 													userStoryFilters={userStoryFilters}
-													userStoryFilterProjects={userStoryFilterProjects}
 													onUserStoryFiltersChange={handleUserStoryFiltersChange}
 												/>
 											)}

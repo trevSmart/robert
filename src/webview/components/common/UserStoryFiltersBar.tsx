@@ -1,7 +1,8 @@
 import type { FC } from 'react';
 import type { UserStoryFilters } from '../sections/portfolio/types';
 import Select from './Select';
-import { ProjectMarker, ProjectMarkerStack } from './ProjectChip';
+import { ProjectMarkerStack } from './ProjectChip';
+import { iterationProjects } from '../../utils/iterationGroups';
 
 interface SprintOption {
 	objectId: string;
@@ -13,7 +14,7 @@ interface SprintOption {
 
 interface UserStoryFiltersBarProps {
 	filters: UserStoryFilters;
-	projects: string[];
+	/** Sprints of the projects in scope (the navigation bar's project selector already narrows them). */
 	sprints: SprintOption[];
 	onChange: (filters: UserStoryFilters) => void;
 }
@@ -26,10 +27,13 @@ const labelStyle = {
 	color: 'var(--vscode-descriptionForeground)'
 } as const;
 
-const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, projects, sprints, onChange }) => {
-	// Con un proyecto elegido solo se ofrecen sus sprints; sin proyecto, todos.
-	const visibleSprints = filters.project ? sprints.filter(s => (s.projects ? s.projects.includes(filters.project) : s.project === filters.project)) : sprints;
-	const hasFilters = Boolean(filters.project || filters.sprint);
+/**
+ * Filters of All User Stories. There is no project filter: the project selector of the navigation
+ * bar already scopes every view, so a second one here would only contradict it. With several
+ * projects in scope, each sprint option shows the markers of its projects.
+ */
+const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, sprints, onChange }) => {
+	const showProjects = new Set(sprints.flatMap(sprint => iterationProjects(sprint))).size > 1;
 
 	return (
 		<div
@@ -41,32 +45,27 @@ const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, projects, 
 				marginBottom: '12px'
 			}}
 		>
-			{/* With one project in scope (or none known) there is nothing to choose. */}
-			{(projects.length > 1 || filters.project) && (
-				<label style={labelStyle}>
-					Project
-					<Select
-						ariaLabel="Project"
-						maxWidth="260px"
-						value={filters.project}
-						options={[{ value: '', label: 'All projects', leading: <ProjectMarkerStack projects={projects} size={8} /> }, ...projects.map(key => ({ value: key, label: key, leading: <ProjectMarker project={key} /> }))]}
-						onChange={project =>
-							// Al cambiar de proyecto se descarta el sprint, que puede ser de otro.
-							onChange({ project, sprint: '' })
-						}
-					/>
-				</label>
-			)}
-
 			<label style={labelStyle}>
 				Sprint
-				<Select ariaLabel="Sprint" maxWidth="260px" value={filters.sprint} options={[{ value: '', label: 'All sprints' }, ...visibleSprints.map(sprint => ({ value: sprint._ref, label: sprint.name }))]} onChange={sprint => onChange({ ...filters, sprint })} />
+				<Select
+					ariaLabel="Sprint"
+					maxWidth="260px"
+					value={filters.sprint}
+					options={[
+						{ value: '', label: 'All sprints' },
+						...sprints.map(sprint => {
+							const projects = iterationProjects(sprint);
+							return { value: sprint._ref, label: sprint.name, title: projects.length ? `${sprint.name} (${projects.join(', ')})` : sprint.name, leading: showProjects && projects.length ? <ProjectMarkerStack projects={projects} size={8} /> : undefined };
+						})
+					]}
+					onChange={sprint => onChange({ sprint })}
+				/>
 			</label>
 
-			{hasFilters && (
+			{filters.sprint && (
 				<button
 					type="button"
-					onClick={() => onChange({ project: '', sprint: '' })}
+					onClick={() => onChange({ sprint: '' })}
 					style={{
 						padding: '3px 10px',
 						borderRadius: '4px',

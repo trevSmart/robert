@@ -48,7 +48,6 @@ const AllUserStoriesView: FC<PortfolioViewProps> = ({
 	loadMoreUserStories,
 	collaborationEnabled,
 	userStoryFilters,
-	userStoryFilterProjects = [],
 	onUserStoryFiltersChange
 }) => {
 	const additionalTabContent = selectedUserStory
@@ -75,7 +74,7 @@ const AllUserStoriesView: FC<PortfolioViewProps> = ({
 			{currentScreen === 'allUserStories' && !selectedUserStory && (
 				<>
 					<ScreenHeader title="All User Stories" sticky={true} />
-					{userStoryFilters && onUserStoryFiltersChange && <UserStoryFiltersBar filters={userStoryFilters} projects={userStoryFilterProjects} sprints={iterations} onChange={onUserStoryFiltersChange} />}
+					{userStoryFilters && onUserStoryFiltersChange && <UserStoryFiltersBar filters={userStoryFilters} sprints={iterations} onChange={onUserStoryFiltersChange} />}
 					<UserStoriesTable
 						userStories={portfolioUserStories}
 						loading={portfolioUserStoriesLoading}

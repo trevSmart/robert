@@ -16,12 +16,31 @@ type Message = Record<string, unknown> & { command?: string };
 
 const REPLY_DELAY_MS = 180;
 
+const params = new URLSearchParams(window.location.search);
+
+/**
+ * `?projectScope=site` previews Jira with no project configured: the selector lists every project
+ * of the site (the sample ones plus generated `P01`, `P02`...), with names and no stored colours.
+ */
+const SITE_MODE = params.get('projectScope') === 'site';
+const SITE_PROJECT_COUNT = 40;
+const SITE_AREAS = ['Billing', 'Mobile app', 'Data warehouse', 'Customer portal', 'Identity', 'Payments', 'Search', 'Notifications', 'Reporting', 'Onboarding', 'Infrastructure', 'Support desk'];
+const SITE_NAMES: Record<string, string> = { DSS: 'Digital Self-Service', ABC: 'Accounts and Billing Core', PLATFORM: 'Platform' };
+for (let index = 1; index <= SITE_PROJECT_COUNT - PROJECTS.length; index += 1) {
+	const area = SITE_AREAS[(index - 1) % SITE_AREAS.length];
+	const wave = Math.floor((index - 1) / SITE_AREAS.length);
+	SITE_NAMES[`P${String(index).padStart(2, '0')}`] = wave ? `${area} (team ${wave + 1})` : area;
+}
+const SITE_PROJECTS = Object.keys(SITE_NAMES);
+
 /** `?projects=DSS` (comma-separated) previews a workspace configured with fewer projects. */
-const requestedProjects = (new URLSearchParams(window.location.search).get('projects') ?? '')
+const requestedProjects = (params.get('projects') ?? '')
 	.split(',')
 	.map(project => project.trim())
 	.filter(project => PROJECTS.includes(project));
-const CONFIGURED_PROJECTS = requestedProjects.length ? requestedProjects : PROJECTS;
+const CONFIGURED_PROJECTS = SITE_MODE ? [] : requestedProjects.length ? requestedProjects : PROJECTS;
+/** Projects the selector offers: the configured ones, or every site project in site mode. */
+const SCOPE_PROJECTS = SITE_MODE ? SITE_PROJECTS : CONFIGURED_PROJECTS;
 
 let activeProjects: string[] | null = null;
 let projectOrder = [...CONFIGURED_PROJECTS];
@@ -35,10 +54,13 @@ function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
 }
 
 function activeProjectList(): string[] {
-	return activeProjects ?? CONFIGURED_PROJECTS;
+	return activeProjects ?? SCOPE_PROJECTS;
 }
 
 function projectScope() {
+	if (SITE_MODE) {
+		return { source: 'site' as const, projects: SITE_PROJECTS, active: activeProjects, names: { ...SITE_NAMES }, colors: {}, customColors: {} };
+	}
 	const projects = [...projectOrder.filter(project => CONFIGURED_PROJECTS.includes(project)), ...CONFIGURED_PROJECTS.filter(project => !projectOrder.includes(project))];
 	return { projects, active: activeProjects, colors: Object.fromEntries(CONFIGURED_PROJECTS.map(project => [project, PROJECTS.indexOf(project)])), customColors: { ...customColors } };
 }
@@ -138,9 +160,9 @@ function handle(message: Message): void {
 			return;
 		case 'setActiveProject': {
 			if (Array.isArray(message.projects)) {
-				const picked = message.projects.filter((project): project is string => typeof project === 'string' && CONFIGURED_PROJECTS.includes(project));
-				activeProjects = !picked.length || picked.length >= CONFIGURED_PROJECTS.length ? null : CONFIGURED_PROJECTS.filter(project => picked.includes(project));
-			} else if (typeof message.project === 'string' && CONFIGURED_PROJECTS.includes(message.project)) {
+				const picked = message.projects.filter((project): project is string => typeof project === 'string' && SCOPE_PROJECTS.includes(project));
+				activeProjects = !picked.length || picked.length >= SCOPE_PROJECTS.length ? null : SCOPE_PROJECTS.filter(project => picked.includes(project));
+			} else if (typeof message.project === 'string' && SCOPE_PROJECTS.includes(message.project)) {
 				activeProjects = [message.project];
 			} else {
 				activeProjects = null;

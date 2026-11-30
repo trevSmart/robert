@@ -5,10 +5,10 @@ import type { Holiday, DayEvent, CustomCalendarEvent } from '../../../types/util
 import type { UserStory } from '../../../types/jira';
 import { logDebug } from '../../utils/vscodeApi';
 import { compareIterationsByStart } from '../../utils/iterationSort';
-import ProjectChip from './ProjectChip';
+import ProjectChip, { ProjectMarkerStack } from './ProjectChip';
 import Checkbox from './Checkbox';
-import { useSoleProject } from '../../utils/projectsInView';
-import { groupIterationsByProject } from '../../utils/iterationGroups';
+import { needsProjectColumn, useSoleProject } from '../../utils/projectsInView';
+import { groupIterationsByProject, iterationProjects } from '../../utils/iterationGroups';
 
 interface Iteration {
 	objectId: string;
@@ -776,6 +776,8 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	// One project in view: its sprints need no project headings, whatever other projects share them.
 	const soleProject = useSoleProject();
 	const showLegendGroups = soleProject === null && legendGroups.length > 1;
+	// Project markers at the start of each sprint bar, unless every sprint belongs to the project in view.
+	const showBarProjects = needsProjectColumn(orderedIterations.map(iterationProjects), soleProject);
 	// Narrower bars when the groups share the row.
 	const legendBarWidth = showLegendGroups ? 110 : 140;
 
@@ -1549,39 +1551,61 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 												if (iterationEndDate) iterationEndDate.setHours(0, 0, 0, 0);
 												const isFirstDay = iterationStartDate && dayDate.getTime() === iterationStartDate.getTime();
 												const isLastDay = iterationEndDate && dayDate.getTime() === iterationEndDate.getTime();
+												const barHeight = getSprintBarHeight(calendarGridWidth);
+												// The bar's projects head it where it starts: its first day and each week it continues into.
+												const barStart = Boolean(isFirstDay) || index % 7 === 0;
+												const markerProjects = barStart && showBarProjects ? iterationProjects(iteration) : [];
 												return (
-													<div
-														key={iteration.objectId}
-														style={{
-															height: getSprintBarHeight(calendarGridWidth) + 'px',
-															backgroundColor: iterationColorMap.get(iteration.objectId) || 'var(--vscode-progressBar-background)',
-															filter: lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
-															opacity: sprintBarsAnimated ? 1 : 0,
-															transform: sprintBarsAnimated ? 'scaleX(1)' : 'scaleX(0)',
-															transformOrigin: 'left center',
-															transition: sprintBarsTransition ? `transform ${cellDuration}ms linear ${animDelay}ms, opacity ${cellDuration}ms linear ${animDelay}ms` : 'none',
-															borderTopLeftRadius: isFirstDay ? '4px' : '0',
-															borderBottomLeftRadius: isFirstDay ? '4px' : '0',
-															borderTopRightRadius: isLastDay ? '4px' : '0',
-															borderBottomRightRadius: isLastDay ? '4px' : '0',
-															marginLeft: isFirstDay ? '1px' : '-0.5px',
-															marginRight: isLastDay ? '1px' : '-0.5px',
-															cursor: 'pointer'
-														}}
-														onMouseEnter={e => {
-															setHoveredIteration(iteration);
-															setMousePosition({ x: e.clientX, y: e.clientY });
-															setHoveredDay(null);
-														}}
-														onMouseMove={e => {
-															setMousePosition({ x: e.clientX, y: e.clientY });
-														}}
-														onMouseLeave={e => {
-															setHoveredIteration(null);
-															setHoveredDay(dayInfo);
-															setMousePosition({ x: e.clientX, y: e.clientY });
-														}}
-													/>
+													<div key={iteration.objectId} style={{ position: 'relative' }}>
+														<div
+															style={{
+																height: barHeight + 'px',
+																backgroundColor: iterationColorMap.get(iteration.objectId) || 'var(--vscode-progressBar-background)',
+																filter: lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
+																opacity: sprintBarsAnimated ? 1 : 0,
+																transform: sprintBarsAnimated ? 'scaleX(1)' : 'scaleX(0)',
+																transformOrigin: 'left center',
+																transition: sprintBarsTransition ? `transform ${cellDuration}ms linear ${animDelay}ms, opacity ${cellDuration}ms linear ${animDelay}ms` : 'none',
+																borderTopLeftRadius: isFirstDay ? '4px' : '0',
+																borderBottomLeftRadius: isFirstDay ? '4px' : '0',
+																borderTopRightRadius: isLastDay ? '4px' : '0',
+																borderBottomRightRadius: isLastDay ? '4px' : '0',
+																marginLeft: isFirstDay ? '1px' : '-0.5px',
+																marginRight: isLastDay ? '1px' : '-0.5px',
+																cursor: 'pointer'
+															}}
+															onMouseEnter={e => {
+																setHoveredIteration(iteration);
+																setMousePosition({ x: e.clientX, y: e.clientY });
+																setHoveredDay(null);
+															}}
+															onMouseMove={e => {
+																setMousePosition({ x: e.clientX, y: e.clientY });
+															}}
+															onMouseLeave={e => {
+																setHoveredIteration(null);
+																setHoveredDay(dayInfo);
+																setMousePosition({ x: e.clientX, y: e.clientY });
+															}}
+														/>
+														{markerProjects.length > 0 && (
+															<span
+																aria-hidden
+																style={{
+																	position: 'absolute',
+																	top: '50%',
+																	left: isFirstDay ? '4px' : '3px',
+																	display: 'inline-flex',
+																	transform: 'translateY(-50%)',
+																	pointerEvents: 'none',
+																	opacity: sprintBarsAnimated ? 1 : 0,
+																	transition: sprintBarsTransition ? `opacity ${cellDuration * 4}ms ease ${animDelay + cellDuration}ms` : 'none'
+																}}
+															>
+																<ProjectMarkerStack projects={markerProjects} size={Math.max(6, Math.round(barHeight))} max={3} />
+															</span>
+														)}
+													</div>
 												);
 											});
 										})()}

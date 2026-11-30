@@ -573,7 +573,7 @@ export class JiraMessageHandler {
 	}
 
 	/** Opens the mail client for a team member's address; anything but a single address is refused. */
-	private async handleOpenEmail(message: any): Promise<void> {
+	private async handleOpenEmail(message: { email?: unknown } | undefined): Promise<void> {
 		const uri = mailtoUri(message?.email);
 		if (!uri) {
 			this.errorHandler.logWarning('Refused to open an email link: not a single email address', 'openEmail');

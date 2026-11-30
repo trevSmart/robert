@@ -10,6 +10,7 @@
  */
 import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
 import type { UserStory } from '../../types/rally';
+import { applySettingsWrite, settingsState } from './mockSettings';
 
 type Message = Record<string, unknown> & { command?: string };
 
@@ -191,6 +192,23 @@ function handle(message: Message): void {
 		}
 		case 'loadCustomEvents':
 			reply({ command: 'customEventsLoaded', events: [] });
+			return;
+		case 'settingsLoad':
+			reply({ ...settingsState() }, 80);
+			return;
+		case 'settingsUpdate':
+		case 'settingsSetSecret':
+		case 'settingsClearSecret': {
+			// As the host: the outcome of the write, then the refreshed state.
+			const error = applySettingsWrite(message);
+			reply({ command: 'settingsResult', requestId: message.requestId, ok: !error, error: error ?? undefined }, 120);
+			if (!error) reply({ ...settingsState() }, 140);
+			return;
+		}
+		case 'settingsOpenNative':
+		case 'settingsShowLogs':
+			// eslint-disable-next-line no-console -- the browser console is the preview's only log
+			console.info(`[Robert preview] "${command}" opens VS Code's own UI, which the preview doesn't have.`);
 			return;
 		case 'logDebug':
 		case 'webviewFocusChanged':

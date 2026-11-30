@@ -3,6 +3,9 @@ import type { SegmentOption } from '../common/SegmentedControl';
 import Avatar from '../common/Avatar';
 import SegmentedControl from '../common/SegmentedControl';
 import Select from '../common/Select';
+import { sprintOptionTitle, sprintProjectMarkers } from '../common/ProjectChip';
+import { iterationsSpanSeveralProjects } from '../../utils/iterationGroups';
+import { teamSprintChoices } from '../../utils/teamSprintChoices';
 import TeamMemberCard from './team/TeamMemberCard';
 import TeamMemberList from './team/TeamMemberList';
 import TeamMemberDetail from './team/TeamMemberDetail';
@@ -30,6 +33,8 @@ interface Iteration {
 	endDate: string;
 	state: string;
 	project: string | null;
+	/** Jira: projects with stories in the sprint (a sprint can be shared). */
+	projects?: string[];
 	_ref: string;
 }
 
@@ -40,7 +45,8 @@ export interface TeamSectionProps {
 	selectedTeamIteration: string;
 	onTeamIterationChange: (value: string) => void;
 	iterations: Iteration[];
-	currentIterationName: string | null;
+	/** The current sprint, shown as the selector's first option. */
+	currentIteration: Iteration | null;
 	otherMembersLoading: boolean;
 }
 
@@ -50,22 +56,24 @@ const VIEW_MODE_OPTIONS: SegmentOption[] = [
 	{ value: 'list', label: '', iconElement: <ListIcon />, title: 'List' }
 ];
 
-const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIterationName, otherMembersLoading }) => {
-	// Filter past iterations for dropdown
-	const pastIterations = iterations
-		.filter(it => {
-			// Find current iteration by name to exclude it
-			if (currentIterationName && it.name === currentIterationName) {
-				return false;
-			}
-			const endDate = new Date(it.endDate);
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
-			endDate.setHours(0, 0, 0, 0);
-			return endDate < today;
-		})
-		.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime())
-		.slice(0, 12);
+const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIteration, otherMembersLoading }) => {
+	const currentIterationName = currentIteration?.name ?? null;
+	// With several projects there are several current sprints (one per project, or overlapping
+	// Jira sprints): all of them are offered as current. The default one keeps the 'current' value
+	// (the host resolves it the same way); the others are picked by id. Past sprints follow.
+	const { current: currentIterations, past: pastIterations } = teamSprintChoices(iterations, currentIteration);
+	const otherCurrentIterations = currentIterations.filter(it => it.objectId !== currentIteration?.objectId);
+
+	// With several projects in view, each sprint carries its project's marker: names alone don't
+	// say whose sprint it is.
+	const showProjects = iterationsSpanSeveralProjects([...currentIterations, ...pastIterations]);
+	const sprintOption = (it: Iteration, value: string, label: string) => ({ value, label, title: sprintOptionTitle(label, it, showProjects), leading: sprintProjectMarkers(it, showProjects) });
+	const currentLabel = `${currentIterationName || 'Current Sprint'} (current)`;
+	const sprintOptions = [
+		currentIteration ? sprintOption(currentIteration, 'current', currentLabel) : { value: 'current', label: currentLabel },
+		...otherCurrentIterations.map(it => sprintOption(it, it.objectId, `${it.name} (current)`)),
+		...pastIterations.map(it => sprintOption(it, it.objectId, it.name))
+	];
 
 	// State for team member detail view
 	const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
@@ -198,7 +206,7 @@ const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, te
 										if (isTeamViewMode(value)) setViewMode(value);
 									}}
 								/>
-								<Select ariaLabel="Sprint" value={selectedTeamIteration} options={[{ value: 'current', label: `${currentIterationName || 'Current Sprint'} (current)` }, ...pastIterations.map(it => ({ value: it.objectId, label: it.name }))]} onChange={onTeamIterationChange} />
+								<Select ariaLabel="Sprint" value={selectedTeamIteration} options={sprintOptions} onChange={onTeamIterationChange} />
 							</div>
 						</div>
 

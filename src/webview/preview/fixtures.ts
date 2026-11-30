@@ -23,10 +23,14 @@ function isoDay(offsetDays: number): string {
 
 export type PreviewIteration = Iteration & { projects: string[] };
 
-/** Two-week sprints: two closed, the active one (today inside it) and a future one. */
+/**
+ * Two-week sprints: two closed, the active one (today inside it) and a future one. PLATFORM also
+ * runs a sprint of its own at the same time, so there is more than one current sprint.
+ */
 export const ITERATIONS: PreviewIteration[] = [
 	{ objectId: '104', name: 'Sprint 24', startDate: isoDay(10), endDate: isoDay(23), state: 'Future', project: 'DSS', projects: ['DSS', 'ABC'], taskEstimateTotal: 0, _ref: '/iteration/104' },
 	{ objectId: '103', name: 'Sprint 23', startDate: isoDay(-4), endDate: isoDay(9), state: 'Active', project: 'DSS', projects: ['DSS', 'ABC', 'PLATFORM'], taskEstimateTotal: 0, _ref: '/iteration/103' },
+	{ objectId: '105', name: 'Platform Sprint 8', startDate: isoDay(-2), endDate: isoDay(11), state: 'Active', project: 'PLATFORM', projects: ['PLATFORM'], taskEstimateTotal: 0, _ref: '/iteration/105' },
 	{ objectId: '102', name: 'Sprint 22', startDate: isoDay(-18), endDate: isoDay(-5), state: 'Closed', project: 'DSS', projects: ['DSS', 'ABC', 'PLATFORM'], taskEstimateTotal: 0, _ref: '/iteration/102' },
 	{ objectId: '101', name: 'Sprint 21', startDate: isoDay(-32), endDate: isoDay(-19), state: 'Closed', project: 'DSS', projects: ['DSS', 'PLATFORM'], taskEstimateTotal: 0, _ref: '/iteration/101' }
 ];
@@ -51,7 +55,7 @@ const STORY_SEEDS: StorySeed[] = [
 	{ key: 'ABC-87', name: 'Sprint burndown on the Home calendar', sprint: '103', owner: 'Pau Vidal', state: 'Completed', points: 5, hours: 14, toDo: 0, tasks: 3 },
 	{ key: 'ABC-90', name: 'Export defects to CSV', sprint: '103', owner: 'Marta Soler', state: 'Defined', points: 3, hours: 8, toDo: 8, tasks: 1, blocked: 'Waiting for the reporting API to be deployed to staging.' },
 	{ key: 'PLATFORM-201', name: 'Retry Jira calls on HTTP 429 with back-off', sprint: '103', owner: 'Roc Ferrer', state: 'Completed', points: 3, hours: 9, toDo: 0, tasks: 2 },
-	{ key: 'PLATFORM-205', name: 'Standalone app: check for updates on start', sprint: '103', owner: 'Joana Mas', state: 'Defined', points: 2, hours: 5, toDo: 5, tasks: 1 },
+	{ key: 'PLATFORM-205', name: 'Standalone app: check for updates on start', sprint: '105', owner: 'Joana Mas', state: 'Defined', points: 2, hours: 5, toDo: 5, tasks: 1 },
 	{ key: 'DSS-398', name: 'Recently viewed list keeps the last 20 items', sprint: '102', owner: 'Aina Bosch', state: 'Completed', points: 3, hours: 8, toDo: 0, tasks: 2 },
 	{ key: 'DSS-401', name: 'Favorites survive a provider switch', sprint: '102', owner: 'Joana Mas', state: 'Completed', points: 2, hours: 6, toDo: 0, tasks: 1 },
 	{ key: 'ABC-80', name: 'Team view: hours per member', sprint: '102', owner: 'Pau Vidal', state: 'Completed', points: 5, hours: 18, toDo: 0, tasks: 3 },

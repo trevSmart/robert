@@ -42,7 +42,8 @@ function scopedStories(): UserStory[] {
 }
 
 function iterations() {
-	return ITERATIONS.filter(iteration => !activeProject || iteration.projects.includes(activeProject));
+	// Like the Jira service: a sprint's projects are those of the issues in scope.
+	return ITERATIONS.filter(iteration => !activeProject || iteration.projects.includes(activeProject)).map(iteration => (activeProject ? { ...iteration, project: activeProject, projects: [activeProject] } : iteration));
 }
 
 function teamMembers(iterationId: unknown) {

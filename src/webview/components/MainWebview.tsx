@@ -12,6 +12,7 @@ import TestCasesTable from './common/TestCasesTable';
 import ScreenHeader from './common/ScreenHeader';
 import OpenInJiraButton from './common/OpenInJiraButton';
 import ProjectScopeSelector, { EMPTY_PROJECT_SCOPE, readProjectScope, type ProjectScope } from './common/ProjectScopeSelector';
+import { sameProjectSelection } from '../utils/projectScopeSelection';
 import NavigationBar, { type ViewAction } from './common/NavigationBar';
 import SubTabsBar from './common/SubTabsBar';
 import { getPortfolioSubTabs } from './sections/portfolio/portfolioSubTabs';
@@ -35,6 +36,7 @@ import { FavoritesContext, favoriteKey } from './common/FavoritesContext';
 import type { Holiday, CustomCalendarEvent } from '../../types/utils';
 import { isLightTheme } from '../utils/themeColors';
 import { missingViewData, pruneAttemptedLoads, attemptKey } from '../utils/viewDataNeeds';
+import { navigationAfterProjectChange } from '../utils/navigationAfterProjectChange';
 import { resolveStartupSection } from '../utils/startupSection';
 import { calculateWIP, calculateBlockedItems, groupByState, aggregateDefectsBySeverity, calculateCompletedPoints, groupByBlockedStatus, resolveReadinessTarget, type VelocityData, type StateDistribution, type DefectsBySeverity, type BlockedDistribution } from '../utils/metricsUtils';
 import { JiraLoadingIndicator } from './common/JiraLoadingIndicator';
@@ -1657,9 +1659,10 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 
 	// The host applies the selection and broadcasts `projectScopeChanged` to every Robert view.
 	const handleProjectScopeChange = useCallback(
-		(project: string | null) => {
-			if (project === projectScopeRef.current.active) return;
-			sendMessage({ command: 'setActiveProject', project });
+		(projects: string[] | null) => {
+			const current = projectScopeRef.current;
+			if (sameProjectSelection(projects, current.active, current.projects)) return;
+			sendMessage({ command: 'setActiveProject', projects });
 		},
 		[sendMessage]
 	);
@@ -1714,13 +1717,23 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					const previousScope = projectScopeRef.current;
 					projectScopeRef.current = nextScope;
 					setProjectScope(nextScope);
-					if (previousScope.active !== nextScope.active) {
+					if (!sameProjectSelection(previousScope.active, nextScope.active, nextScope.projects)) {
 						// Every view shows data of the selected project(s): drop what was loaded for the
-						// previous scope and reload, staying in the current section.
-						logDebug(`Project scope changed to ${nextScope.active ?? 'all projects'}; reloading data`, 'MainWebview.handleMessage');
-						const section = activeSection;
+						// previous scope and reload. Stay on the current view. A detail opened for the
+						// previous project returns to its list, and this is not a first Portfolio visit,
+						// so the iterations reload must not open the current sprint.
+						const label = nextScope.active?.join(', ') ?? 'all projects';
+						logDebug(`Project scope changed to ${label}; reloading data`, 'MainWebview.handleMessage');
+						const kept = navigationAfterProjectChange({
+							activeSection,
+							currentScreen,
+							portfolioView: portfolioActiveViewType
+						});
 						resetAllState();
-						setActiveSection(section);
+						setActiveSection(kept.activeSection);
+						setCurrentScreen(kept.currentScreen);
+						setActiveSubTabBySection({ portfolio: kept.portfolioView });
+						isFirstPortfolioNavigation.current = kept.autoOpenCurrentSprint;
 						userStoryFiltersRef.current = NO_USER_STORY_FILTERS;
 						setUserStoryFilters(NO_USER_STORY_FILTERS);
 						setTimeout(() => {

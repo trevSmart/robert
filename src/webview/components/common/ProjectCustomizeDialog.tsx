@@ -65,10 +65,12 @@ const Overlay = styled.div`
 	inset: 0;
 	z-index: 10002;
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: center;
-	padding: 48px 12px 16px;
+	padding: 16px 12px;
 	background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
 	animation: ${fadeIn} 0.12s ease-out;
 	@media (prefers-reduced-motion: reduce) {
 		animation: none;

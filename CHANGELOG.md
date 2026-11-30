@@ -2,7 +2,11 @@
 
 ### Projects
 * Work with several projects at once: `robert.jiraProjectKey` and `robert.rallyProjectName` accept a comma-separated list (e.g. `DSS, ABC`); a single project works as before
-* When more than one project is configured, a project selector in the navigation bar shows **All projects** or narrows every view (sprints, user stories, defects, calendar, team, metrics, search) to one of them. The choice is saved per workspace and shared by the sidebar and the editor tab
+* When more than one project is configured, a project selector in the navigation bar shows **All projects** or narrows every view (sprints, user stories, defects, calendar, team, metrics, search) to one or more of them. The choice is saved per workspace and shared by the sidebar and the editor tab
+* The selector is a checkbox menu: tick any combination, and it applies once when the menu closes (click outside or Escape). Ticking every configured project is stored as **All projects**
+* The selector uses the free space in the navigation bar, up to 640px, so more of a long name stays readable. Below 180px of free space it stays compact and the tabs overflow as before
+* Changing the selection reloads the data and stays on the current view. It does not open the current sprint again, and a user story or defect detail returns to its list
+* **Customize...** in the selector reorders the projects and sets a colour for each one. The order and the colours are kept per provider; the order does not change which data is cached
 * The connection check verifies every configured project and names the ones that are missing
 * Project column in the sprint and defect lists, and project badge on the defect detail
 * User stories and defects opened by id (favorites, recently viewed, search) load from any configured project, whatever the selector shows
@@ -22,6 +26,9 @@
 * Add a "More actions" menu (⋮) at the right end of the main tab bar with **Settings**, **Open as Editor** (sidebar view only) and **Reload**. The view's title bar menu is not available in an editor tab or in the standalone app, so the settings dialog could not be opened from there. The menu stays pinned to the right, apart from the "…" menu of tabs that do not fit
 * Rename **Open in Editor** to **Open as Editor** (`robert.openInEditor`, also in the view title bar)
 * Show Robert's logo on its editor tab (light and dark variants) instead of the generic file icon
+* Blur the backdrop of the settings, project customize and calendar event dialogs, and center those dialogs vertically
+* Make the settings dialog taller, leave more space between the **Save to** control and the section tabs, and remove the vertical scrollbar from that tab row
+* Show the Jira and Rally logos on the provider toggle in Settings
 
 ### Settings
 * Add Robert's own settings dialog, shared by the extension and the standalone app (`robert.openSettings`, the gear in the view title bar, `Cmd/Ctrl+,` in the app). It replaces the standalone app's separate Settings window

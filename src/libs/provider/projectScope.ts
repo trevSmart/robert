@@ -2,8 +2,8 @@
  * Project scope - which of the configured projects the data services query.
  *
  * `robert.jiraProjectKey` and `robert.rallyProjectName` accept a comma-separated list of
- * projects. The user can narrow the view to one of them with the project selector in the
- * navigation bar; `null` means "all configured projects". The selection is stored per
+ * projects. The user can narrow the view to any combination of them with the project selector
+ * in the navigation bar; `null` means "all configured projects". The selection is stored per
  * workspace (`workspaceState`) and is shared by every Robert view in the window.
  *
  * Services read the scope on every call (`getActiveProjects()`), so changing it only needs the
@@ -22,10 +22,10 @@ export interface ProjectScopeMemento {
 }
 
 export interface ProjectScopeState {
-	/** Projects configured for the active provider, in setting order. */
+	/** Projects configured for the active provider, in selector order. */
 	projects: string[];
-	/** Selected project, or null for all configured projects. */
-	active: string | null;
+	/** Subset selected in the navigation bar, or null for all configured projects. */
+	active: string[] | null;
 	/** Palette index of each configured project (see projectColors.ts). */
 	colors: Record<string, number>;
 	/** Hex colour the user picked, keyed by project. Missing projects keep `colors`. */
@@ -35,7 +35,8 @@ export interface ProjectScopeState {
 const STORAGE_KEY = 'robert.activeProject';
 
 let memento: ProjectScopeMemento | null = null;
-let activeProject: string | null = null;
+/** Configured projects currently selected, or null when all configured projects are selected. */
+let activeSelection: string[] | null = null;
 
 /** Splits a comma-separated project setting into trimmed, non-empty, de-duplicated names. */
 export function parseProjectList(raw: string | null | undefined): string[] {
@@ -59,36 +60,66 @@ export function getConfiguredProjects(): string[] {
 	return parseProjectList(raw);
 }
 
+/**
+ * Returns the stored selection as null (all) or a non-empty list in **setting** order.
+ * A legacy value of a single project string is still read.
+ */
+export function normalizeProjectSelection(configured: string[], picked: string[]): string[] | null {
+	if (!picked.length) return null;
+	const inSettingOrder = configured.filter(project => picked.includes(project));
+	if (!inSettingOrder.length) return null;
+	if (inSettingOrder.length === configured.length) return null;
+	return inSettingOrder;
+}
+
+function readStoredSelection(stored: unknown): string[] | null {
+	const configured = getConfiguredProjects();
+	if (stored === null || stored === undefined) return null;
+	if (typeof stored === 'string') {
+		const name = stored.trim();
+		if (!name) return null;
+		return normalizeProjectSelection(configured, configured.includes(name) ? [name] : []);
+	}
+	if (Array.isArray(stored)) {
+		const names = stored.filter((value): value is string => typeof value === 'string' && value.trim() !== '');
+		return normalizeProjectSelection(configured, names);
+	}
+	return null;
+}
+
 /** Restores the persisted selection. Call once per host, before any data is loaded. */
 export function initProjectScope(storage: ProjectScopeMemento): void {
 	memento = storage;
-	const stored = storage.get<string | null>(STORAGE_KEY);
-	activeProject = typeof stored === 'string' && stored.trim() ? stored.trim() : null;
-}
-
-/** Selected project if it is still configured; otherwise null (all projects). */
-export function getActiveProject(): string | null {
-	if (!activeProject) return null;
-	return getConfiguredProjects().includes(activeProject) ? activeProject : null;
+	activeSelection = readStoredSelection(storage.get(STORAGE_KEY));
 }
 
 /**
- * Projects the data services must query. One project when the user selected one, otherwise every
- * configured project. Empty only when no project is configured (Jira then spans all projects).
+ * Projects the data services must query: the configured subset, or every configured project
+ * when the selection is null. Empty only when no project is configured (Jira then spans all).
  */
 export function getActiveProjects(): string[] {
-	const active = getActiveProject();
-	return active ? [active] : getConfiguredProjects();
+	const configured = getConfiguredProjects();
+	return activeSelection ?? configured;
 }
 
-/** Changes the selection (null = all projects) and persists it for this workspace. */
-export async function setActiveProject(project: string | null): Promise<ProjectScopeState> {
-	const next = project && getConfiguredProjects().includes(project) ? project : null;
-	activeProject = next;
+/** Subset stored for the webview (`null` = all configured projects). */
+export function getActiveSelection(): string[] | null {
+	return activeSelection;
+}
+
+/** Changes the selection (null = all configured projects) and persists it for this workspace. */
+export async function setActiveProjects(projects: string[] | null): Promise<ProjectScopeState> {
+	const configured = getConfiguredProjects();
+	let next: string[] | null = null;
+	if (projects?.length) {
+		next = normalizeProjectSelection(configured, projects);
+	}
+	activeSelection = next;
 	if (memento) {
 		await memento.update(STORAGE_KEY, next);
 	}
-	ErrorHandler.getInstance().logInfo(`Project scope set to ${next ?? 'all configured projects'} (${getActiveProjects().join(', ') || 'all projects'})`, 'projectScope.setActiveProject');
+	const queried = getActiveProjects();
+	ErrorHandler.getInstance().logInfo(`Project scope set to ${next ?? 'all configured projects'} (${queried.join(', ') || 'all projects'})`, 'projectScope.setActiveProjects');
 	return getProjectScopeState();
 }
 
@@ -111,16 +142,29 @@ export function getProjectScopeState(): ProjectScopeState {
 	const provider = SettingsManager.getInstance().getSetting('provider');
 	// Colour indices are assigned from the setting order, so reordering the selector never
 	// changes the colour a project was given automatically.
-	return { projects: orderedProjects(provider, configured), active: getActiveProject(), colors: getProjectColors(provider, configured), customColors: customColorsFor(provider, configured) };
+	return {
+		projects: orderedProjects(provider, configured),
+		active: activeSelection,
+		colors: getProjectColors(provider, configured),
+		customColors: customColorsFor(provider, configured)
+	};
 }
 
-/** Stable cache-key prefix for the projects currently queried. */
+/** Stable cache-key prefix for the projects currently queried (setting order). */
 export function projectScopeKey(): string {
 	return `scope[${getActiveProjects().join('|')}]`;
+}
+
+/** Whether two selections query the same projects (ignores selector list order). */
+export function sameProjectSelection(a: string[] | null, b: string[] | null, configured: string[]): boolean {
+	const resolve = (value: string[] | null) => value ?? configured;
+	const left = resolve(a);
+	const right = resolve(b);
+	return left.length === right.length && left.every((project, index) => project === right[index]);
 }
 
 /** Test helper: forgets the in-memory selection and storage. */
 export function resetProjectScopeForTests(): void {
 	memento = null;
-	activeProject = null;
+	activeSelection = null;
 }

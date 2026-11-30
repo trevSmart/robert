@@ -13,6 +13,8 @@
 import { buildThemeCss, type ThemeKind } from '../../standalone/host/theme';
 import { installMockHost } from './mockHost';
 import interFontUrl from '../../../resources/fonts/Inter-Variable.woff2?url';
+import jiraLogoUrl from '../../../resources/icons/jira-logo.webp?url';
+import rallyLogoUrl from '../../../resources/icons/rally-logo.webp?url';
 
 const requested = new URLSearchParams(window.location.search).get('theme');
 const theme: ThemeKind = requested === 'light' || requested === 'dark' ? requested : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -27,6 +29,8 @@ document.body.setAttribute('data-vscode-theme-kind', `vscode-${theme}`);
 window.webviewId = 'preview';
 window.timestamp = new Date().toISOString();
 window.interFontUri = interFontUrl;
+window.jiraLogoUri = jiraLogoUrl;
+window.rallyLogoUri = rallyLogoUrl;
 window.robertProvider = 'jira';
 
 installMockHost();

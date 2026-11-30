@@ -5,9 +5,9 @@ import type { Holiday, DayEvent, CustomCalendarEvent } from '../../../types/util
 import type { UserStory } from '../../../types/jira';
 import { logDebug } from '../../utils/vscodeApi';
 import { compareIterationsByStart } from '../../utils/iterationSort';
-import ProjectChip, { ProjectMarkerStack } from './ProjectChip';
+import ProjectChip, { ProjectMarker } from './ProjectChip';
 import Checkbox from './Checkbox';
-import { needsProjectColumn, useSoleProject } from '../../utils/projectsInView';
+import { useSoleProject } from '../../utils/projectsInView';
 import { groupIterationsByProject, iterationProjects } from '../../utils/iterationGroups';
 
 interface Iteration {
@@ -776,8 +776,8 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	// One project in view: its sprints need no project headings, whatever other projects share them.
 	const soleProject = useSoleProject();
 	const showLegendGroups = soleProject === null && legendGroups.length > 1;
-	// Project markers at the start of each sprint bar, unless every sprint belongs to the project in view.
-	const showBarProjects = needsProjectColumn(orderedIterations.map(iterationProjects), soleProject);
+	// Project markers at the start of each sprint bar, only with several projects in view.
+	const showBarProjects = soleProject === null;
 	// Narrower bars when the groups share the row.
 	const legendBarWidth = showLegendGroups ? 110 : 140;
 
@@ -1594,15 +1594,18 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 																style={{
 																	position: 'absolute',
 																	top: '50%',
-																	left: isFirstDay ? '4px' : '3px',
+																	left: isFirstDay ? '6px' : '5px',
 																	display: 'inline-flex',
+																	gap: '2px',
 																	transform: 'translateY(-50%)',
 																	pointerEvents: 'none',
 																	opacity: sprintBarsAnimated ? 1 : 0,
 																	transition: sprintBarsTransition ? `opacity ${cellDuration * 4}ms ease ${animDelay + cellDuration}ms` : 'none'
 																}}
 															>
-																<ProjectMarkerStack projects={markerProjects} size={Math.max(6, Math.round(barHeight))} max={3} />
+																{markerProjects.slice(0, 3).map(project => (
+																	<ProjectMarker key={project} project={project} size={Math.max(3, Math.round(barHeight - 4))} />
+																))}
 															</span>
 														)}
 													</div>

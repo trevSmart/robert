@@ -5,11 +5,16 @@ export function resolvedProjects(scope: ProjectScope): string[] {
 	return scope.active ?? scope.projects;
 }
 
+/** Same projects, whatever order the selector list and the stored subset use. */
 export function sameProjectSelection(a: string[] | null, b: string[] | null, configured: string[]): boolean {
-	const resolve = (value: string[] | null) => (value === null ? configured : value);
-	const left = resolve(a);
-	const right = resolve(b);
-	return left.length === right.length && left.every((project, index) => project === right[index]);
+	const members = (value: string[] | null) => new Set(value ?? configured);
+	const left = members(a);
+	const right = members(b);
+	if (left.size !== right.size) return false;
+	for (const project of left) {
+		if (!right.has(project)) return false;
+	}
+	return true;
 }
 
 /** Value to persist: null when every configured project is selected. */

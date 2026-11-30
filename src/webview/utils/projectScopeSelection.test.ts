@@ -15,9 +15,11 @@ describe('projectScopeSelection', () => {
 		expect(commitSelection(['XYZ', 'DSS'], scope.projects)).toEqual(['DSS', 'XYZ']);
 	});
 
-	it('compares selections by queried projects', () => {
-		expect(sameProjectSelection(null, ['DSS', 'ABC', 'XYZ'], scope.projects)).toBe(true);
-		expect(sameProjectSelection(['ABC'], ['ABC'], scope.projects)).toBe(true);
+	it('treats the same projects in a different order as unchanged', () => {
+		const configured = ['B', 'A', 'C'];
+		const committed = commitSelection(['A', 'B'], configured);
+		expect(committed).toEqual(['B', 'A']);
+		expect(sameProjectSelection(committed, ['A', 'B'], configured)).toBe(true);
 		expect(sameProjectSelection(['ABC'], ['DSS'], scope.projects)).toBe(false);
 	});
 

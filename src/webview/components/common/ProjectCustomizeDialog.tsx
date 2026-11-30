@@ -393,7 +393,27 @@ const ProjectCustomizeDialog: React.FC<ProjectCustomizeDialogProps> = ({ scope, 
 
 	return createPortal(
 		<Overlay onMouseDown={onClose}>
-			<Panel ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onMouseDown={event => event.stopPropagation()}>
+			<Panel
+				ref={panelRef}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={titleId}
+				tabIndex={-1}
+				onMouseDown={event => event.stopPropagation()}
+				onKeyDown={event => {
+					if (event.key !== 'Tab' || !panelRef.current) return;
+					const focusable = panelRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+					const first = focusable[0];
+					const last = focusable[focusable.length - 1];
+					if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
+						event.preventDefault();
+						last?.focus();
+					} else if (!event.shiftKey && document.activeElement === last) {
+						event.preventDefault();
+						first?.focus();
+					}
+				}}
+			>
 				<Header>
 					<Title id={titleId}>Projects</Title>
 					<CloseButton type="button" aria-label="Close" onClick={onClose}>

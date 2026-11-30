@@ -5,7 +5,7 @@ import { ProjectMarker, ProjectMarkerStack } from './ProjectChip';
 import { getProjectColors, setProjectColorAssignments, setProjectColorOverrides } from '../../utils/projectColors';
 import ProjectCustomizeDialog from './ProjectCustomizeDialog';
 import { isLightTheme } from '../../utils/themeColors';
-import { menuPlacement, type MenuPlacement } from '../../utils/selectNavigation';
+import { menuPlacement, moveActiveIndex, type MenuPlacement } from '../../utils/selectNavigation';
 import { commitSelection, resolvedProjects, sameProjectSelection, triggerLabel } from '../../utils/projectScopeSelection';
 import { PROJECT_SELECTOR_CEILING, PROJECT_SELECTOR_FLOOR, projectSelectorMaxWidth } from '../../utils/projectSelectorWidth';
 
@@ -58,6 +58,15 @@ const MENU_CLOSE_MS = 120;
 const SLOT_PADDING = 16;
 /** Subpixel buffer. The hidden tab row is measured at the active tab's weight, so this stays small. */
 const TAB_SLACK = 2;
+
+/** Next or previous tab stop outside the portaled project menu. */
+function focusAdjacent(from: HTMLElement, direction: 1 | -1): void {
+	const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+	const stops = [...document.querySelectorAll<HTMLElement>(selector)].filter(element => element.tabIndex >= 0 && !element.hasAttribute('data-project-option'));
+	const index = stops.indexOf(from);
+	if (index < 0) return;
+	stops[index + direction]?.focus();
+}
 
 /** Full width of the trigger, including a label that the on-screen cap currently clips. */
 function measureFullTriggerWidth(trigger: HTMLButtonElement): number {
@@ -183,13 +192,35 @@ const Row = styled.li`
 	white-space: nowrap;
 	overflow: hidden;
 	color: var(--vscode-foreground);
-	&:hover {
+	&:hover,
+	&:focus-within {
 		background: var(--vscode-list-hoverBackground);
 	}
 `;
 
 const ActionRow = styled(Row)`
+	padding: 0;
 	color: var(--vscode-foreground);
+`;
+
+const ActionButton = styled.button`
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	margin: 0;
+	padding: 7px 14px;
+	border: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+	&:focus-visible {
+		outline: 1px solid var(--vscode-focusBorder);
+		outline-offset: -1px;
+	}
 `;
 
 const RowLabel = styled.span`
@@ -249,6 +280,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 	const allCheckboxRef = useRef<HTMLInputElement>(null);
 	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const skipCommitRef = useRef(false);
+	const pendingFocusRef = useRef<number | null>(null);
 
 	const applyDraft = useCallback(() => {
 		const next = commitSelection(draft, scope.projects);
@@ -257,10 +289,10 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 
 	const closeMenu = useCallback(
 		(refocus: boolean, commit = true) => {
+			if (closeTimerRef.current) return;
 			if (commit && !skipCommitRef.current) applyDraft();
 			skipCommitRef.current = false;
 			if (refocus) triggerRef.current?.focus();
-			if (closeTimerRef.current) return;
 			setClosing(true);
 			closeTimerRef.current = setTimeout(() => {
 				closeTimerRef.current = null;
@@ -272,16 +304,20 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 		[applyDraft]
 	);
 
-	const openMenu = useCallback(() => {
-		if (closeTimerRef.current) {
-			clearTimeout(closeTimerRef.current);
-			closeTimerRef.current = null;
-		}
-		setDraft(resolvedProjects(scope));
-		setClosing(false);
-		setPlacement(null);
-		setOpen(true);
-	}, [scope]);
+	const openMenu = useCallback(
+		(focusIndex?: number) => {
+			if (closeTimerRef.current) {
+				clearTimeout(closeTimerRef.current);
+				closeTimerRef.current = null;
+			}
+			pendingFocusRef.current = focusIndex ?? null;
+			setDraft(resolvedProjects(scope));
+			setClosing(false);
+			setPlacement(null);
+			setOpen(true);
+		},
+		[scope]
+	);
 
 	useEffect(
 		() => () => {
@@ -289,6 +325,14 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 		},
 		[]
 	);
+
+	useLayoutEffect(() => {
+		if (!expanded || pendingFocusRef.current === null || !placement) return;
+		const option = menuRef.current?.querySelectorAll<HTMLElement>('[data-project-option]')[pendingFocusRef.current];
+		if (!option) return;
+		option.focus();
+		if (document.activeElement === option) pendingFocusRef.current = null;
+	}, [expanded, placement]);
 
 	useLayoutEffect(() => {
 		if (!open || placement || !triggerRef.current || !menuRef.current) return;
@@ -392,6 +436,47 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 
 	const selectAll = () => setDraft(scope.projects.slice());
 
+	const optionCount = scope.projects.length + 2;
+
+	const focusOption = (index: number) => {
+		menuRef.current?.querySelectorAll<HTMLElement>('[data-project-option]')[index]?.focus();
+	};
+
+	const focusInsideMenu = (target: EventTarget | null) => target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target));
+
+	const onFocusOut = (event: React.FocusEvent) => {
+		if (!expanded || focusInsideMenu(event.relatedTarget)) return;
+		closeMenu(false);
+	};
+
+	const onOptionKeyDown = (index: number, event: React.KeyboardEvent<HTMLElement>) => {
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+			event.preventDefault();
+			const action = event.key === 'ArrowDown' ? 'next' : event.key === 'ArrowUp' ? 'previous' : event.key === 'Home' ? 'first' : 'last';
+			focusOption(moveActiveIndex(index, action, optionCount));
+			return;
+		}
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closeMenu(true);
+			return;
+		}
+		if (event.key !== 'Tab') return;
+		const forward = !event.shiftKey;
+		const leaving = forward ? index === optionCount - 1 : index === 0;
+		event.preventDefault();
+		if (!leaving) {
+			focusOption(index + (forward ? 1 : -1));
+			return;
+		}
+		closeMenu(false);
+		const trigger = triggerRef.current;
+		if (!trigger) return;
+		if (forward) queueMicrotask(() => focusAdjacent(trigger, 1));
+		else trigger.focus();
+	};
+
 	const openCustomize = () => {
 		applyDraft();
 		skipCommitRef.current = true;
@@ -410,27 +495,75 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				$lightTheme={isLightTheme()}
 				$upwards={Boolean(placement?.openUpwards)}
 				$closing={closing}
+				onFocusOut={onFocusOut}
 				style={placement ? { top: placement.top, left: placement.left, maxHeight: placement.maxHeight } : { top: 0, left: 0, visibility: 'hidden' as const }}
 			>
 				<Row onMouseDown={event => event.preventDefault()} onClick={selectAll}>
-					<Checkbox ref={allCheckboxRef} id={allCheckboxId} type="checkbox" checked={draftAll} readOnly tabIndex={-1} aria-label="All projects" onClick={event => event.stopPropagation()} onChange={selectAll} />
+					<Checkbox
+						ref={allCheckboxRef}
+						id={allCheckboxId}
+						data-project-option=""
+						type="checkbox"
+						checked={draftAll}
+						aria-label="All projects"
+						onClick={event => event.stopPropagation()}
+						onChange={selectAll}
+						onKeyDown={event => {
+							if (event.key === 'Enter' || event.key === ' ') {
+								event.preventDefault();
+								selectAll();
+								return;
+							}
+							onOptionKeyDown(0, event);
+						}}
+					/>
 					<ProjectMarkerStack projects={scope.projects} size={10} />
 					<RowLabel title={`All projects (${scope.projects.join(', ')})`}>All projects</RowLabel>
 				</Row>
-				{scope.projects.map(project => {
+				{scope.projects.map((project, index) => {
 					const checked = draft.includes(project);
 					return (
 						<Row key={project} onMouseDown={event => event.preventDefault()} onClick={() => toggleProject(project)}>
-							<Checkbox type="checkbox" checked={checked} readOnly tabIndex={-1} aria-label={project} onClick={event => event.stopPropagation()} onChange={() => toggleProject(project)} />
+							<Checkbox
+								data-project-option=""
+								type="checkbox"
+								checked={checked}
+								aria-label={project}
+								onClick={event => event.stopPropagation()}
+								onChange={() => toggleProject(project)}
+								onKeyDown={event => {
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault();
+										toggleProject(project);
+										return;
+									}
+									onOptionKeyDown(index + 1, event);
+								}}
+							/>
 							<ProjectMarker project={project} size={10} />
 							<RowLabel title={`Project: ${project}`}>{project}</RowLabel>
 						</Row>
 					);
 				})}
 				<Divider role="separator" />
-				<ActionRow role="button" onMouseDown={event => event.preventDefault()} onClick={openCustomize}>
-					<CustomizeIcon />
-					<RowLabel>Customize...</RowLabel>
+				<ActionRow>
+					<ActionButton
+						type="button"
+						data-project-option=""
+						onMouseDown={event => event.preventDefault()}
+						onClick={openCustomize}
+						onKeyDown={event => {
+							if (event.key === 'Enter' || event.key === ' ') {
+								event.preventDefault();
+								openCustomize();
+								return;
+							}
+							onOptionKeyDown(scope.projects.length + 1, event);
+						}}
+					>
+						<CustomizeIcon />
+						<RowLabel>Customize...</RowLabel>
+					</ActionButton>
 				</ActionRow>
 			</Menu>,
 			document.body
@@ -449,7 +582,26 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				title={title}
 				$open={expanded}
 				onClick={() => (expanded ? closeMenu(true) : openMenu())}
+				onFocusOut={onFocusOut}
 				onKeyDown={event => {
+					if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey) {
+						event.preventDefault();
+						const index = event.key === 'ArrowUp' ? optionCount - 1 : 0;
+						if (expanded) focusOption(index);
+						else openMenu(index);
+						return;
+					}
+					if (event.key === 'Tab' && expanded) {
+						event.preventDefault();
+						if (event.shiftKey) {
+							closeMenu(false);
+							const trigger = triggerRef.current;
+							if (trigger) queueMicrotask(() => focusAdjacent(trigger, -1));
+						} else {
+							focusOption(0);
+						}
+						return;
+					}
 					if (event.key === 'Escape' && expanded) {
 						event.preventDefault();
 						closeMenu(true);

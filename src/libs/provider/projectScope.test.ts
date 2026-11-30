@@ -139,11 +139,35 @@ describe('project scope', () => {
 		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: {} });
 	});
 
-	it('compares selections by the projects queried', () => {
+	it('compares selections by the projects queried, ignoring order', () => {
 		const configured = ['DSS', 'ABC'];
 		expect(sameProjectSelection(null, ['DSS', 'ABC'], configured)).toBe(true);
+		expect(sameProjectSelection(['ABC', 'DSS'], ['DSS', 'ABC'], configured)).toBe(true);
 		expect(sameProjectSelection(['ABC'], ['ABC'], configured)).toBe(true);
 		expect(sameProjectSelection(['ABC'], ['DSS'], configured)).toBe(false);
+	});
+
+	it('does not query names left behind by a configuration or provider change', async () => {
+		settings.values.jiraProjectKey = 'DSS, ABC, XYZ';
+		initProjectScope(memento());
+		await setActiveProjects(['DSS', 'ABC']);
+		settings.values.jiraProjectKey = 'ABC, XYZ';
+		expect(getActiveSelection()).toEqual(['ABC']);
+		expect(getActiveProjects()).toEqual(['ABC']);
+		expect(getProjectScopeState().active).toEqual(['ABC']);
+
+		settings.values.jiraProjectKey = 'XYZ';
+		expect(getActiveSelection()).toBeNull();
+		expect(getActiveProjects()).toEqual(['XYZ']);
+
+		settings.values.provider = 'rally';
+		expect(getActiveProjects()).toEqual(['Team A', 'Team B']);
+		expect(getProjectScopeState().active).toBeNull();
+
+		settings.values.provider = 'jira';
+		settings.values.jiraProjectKey = 'DSS, ABC, XYZ';
+		expect(getActiveSelection()).toEqual(['DSS', 'ABC']);
+		expect(getActiveProjects()).toEqual(['DSS', 'ABC']);
 	});
 
 	it('reorders the selector and reports a custom colour without changing the automatic one', async () => {

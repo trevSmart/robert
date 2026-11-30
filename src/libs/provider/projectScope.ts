@@ -97,14 +97,24 @@ export function initProjectScope(storage: ProjectScopeMemento): void {
  * Projects the data services must query: the configured subset, or every configured project
  * when the selection is null. Empty only when no project is configured (Jira then spans all).
  */
+/**
+ * Stored selection intersected with the projects configured right now.
+ * A provider switch or an edited project list must not keep querying names that no longer apply.
+ * The raw selection stays in memory, so switching back restores the previous subset.
+ */
+function selectionFor(configured: string[]): string[] | null {
+	if (!activeSelection?.length) return null;
+	return normalizeProjectSelection(configured, activeSelection);
+}
+
 export function getActiveProjects(): string[] {
 	const configured = getConfiguredProjects();
-	return activeSelection ?? configured;
+	return selectionFor(configured) ?? configured;
 }
 
 /** Subset stored for the webview (`null` = all configured projects). */
 export function getActiveSelection(): string[] | null {
-	return activeSelection;
+	return selectionFor(getConfiguredProjects());
 }
 
 /** Changes the selection (null = all configured projects) and persists it for this workspace. */
@@ -144,7 +154,7 @@ export function getProjectScopeState(): ProjectScopeState {
 	// changes the colour a project was given automatically.
 	return {
 		projects: orderedProjects(provider, configured),
-		active: activeSelection,
+		active: selectionFor(configured),
 		colors: getProjectColors(provider, configured),
 		customColors: customColorsFor(provider, configured)
 	};
@@ -155,12 +165,16 @@ export function projectScopeKey(): string {
 	return `scope[${getActiveProjects().join('|')}]`;
 }
 
-/** Whether two selections query the same projects (ignores selector list order). */
+/** Whether two selections query the same projects. Order does not matter. */
 export function sameProjectSelection(a: string[] | null, b: string[] | null, configured: string[]): boolean {
-	const resolve = (value: string[] | null) => value ?? configured;
-	const left = resolve(a);
-	const right = resolve(b);
-	return left.length === right.length && left.every((project, index) => project === right[index]);
+	const members = (value: string[] | null) => new Set(value ?? configured);
+	const left = members(a);
+	const right = members(b);
+	if (left.size !== right.size) return false;
+	for (const project of left) {
+		if (!right.has(project)) return false;
+	}
+	return true;
 }
 
 /** Test helper: forgets the in-memory selection and storage. */

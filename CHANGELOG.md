@@ -6,6 +6,7 @@
 * The selector is a checkbox menu: tick any combination, and it applies once when the menu closes (click outside or Escape). Ticking every configured project is stored as **All projects**
 * The selector uses the free space in the navigation bar, up to 640px, so more of a long name stays readable. Below 180px of free space it stays compact and the tabs overflow as before
 * Changing the selection reloads the data and stays on the current view. It does not open the current sprint again, and a user story or defect detail returns to its list
+* A saved subset is applied only to the projects still configured for the active provider. Removing a project, or switching between Jira and Rally, does not keep querying the previous names; switching back restores the subset
 * **Customize...** in the selector reorders the projects and sets a colour for each one. The order and the colours are kept per provider; the order does not change which data is cached
 * The connection check verifies every configured project and names the ones that are missing
 * Project column in the sprint and defect lists, and project badge on the defect detail
@@ -46,9 +47,6 @@
 ## 0.6.9
 
 ### Branding
-* Remove IBM branding: the extension, views, command category and custom editor are now called "Robert", and the description reads "For internal use only."
-* Rally integration headers, the status bar quick summary and generated markdown reports no longer mention IBM
-* Remove the IBM logo assets and the `ibm/robert-maintainers` Dependabot reviewers
 * **Standalone app**: the appId is now `com.trevsmart.robert` and the profile directory and Keychain item use the name "Robert" (`APP_INTERNAL_NAME` removed). Settings and saved API tokens from previous versions are not carried over and must be entered again; on Windows the app installs alongside the previous one
 
 ### Tests

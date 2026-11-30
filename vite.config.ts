@@ -6,7 +6,24 @@ export default defineConfig({
 	plugins: [
 		react({
 			jsxRuntime: 'automatic'
-		})
+		}),
+		{
+			// Dev server only: the root opens the browser preview (simulated host + sample data).
+			name: 'robert-preview-root',
+			apply: 'serve',
+			configureServer(server) {
+				server.middlewares.use((req, res, next) => {
+					if (req.url === '/' || req.url?.startsWith('/?')) {
+						const query = req.url.slice(1);
+						res.statusCode = 302;
+						res.setHeader('Location', `/src/webview/preview.html${query}`);
+						res.end();
+						return;
+					}
+					next();
+				});
+			}
+		}
 	],
 	appType: 'mpa',
 	experimental: {

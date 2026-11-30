@@ -45,7 +45,9 @@ export class Uri {
 			.split('/')
 			.map(segment => encodeURIComponent(segment).replace(/%3A/gi, ':'))
 			.join('/');
-		let result = `${this.scheme}://${this.authority}${encodedPath}`;
+		// `mailto:x@y.z` has no authority: no `//` (only file URIs keep it with an empty one).
+		const authority = this.authority || this.scheme === 'file' ? `//${this.authority}` : '';
+		let result = `${this.scheme}:${authority}${encodedPath}`;
 		if (this.query) {
 			result += `?${this.query}`;
 		}

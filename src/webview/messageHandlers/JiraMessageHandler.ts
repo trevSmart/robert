@@ -26,6 +26,7 @@ import { HolidayService } from '../../libs/holidayService';
 import { SettingsManager } from '../../SettingsManager';
 import { isTestTabEnabled } from '../../utils/devMode';
 import { ttlFor } from '../../libs/cache/ttlConfig';
+import { mailtoUri } from '../../utils/mailto';
 
 /** True when a service error comes from missing/invalid provider configuration. */
 function isConfigurationError(message: string): boolean {
@@ -81,6 +82,9 @@ export class JiraMessageHandler {
 				return true;
 			case 'getTeamMemberInfo':
 				await this.handleGetTeamMemberInfo(webview, message);
+				return true;
+			case 'openEmail':
+				await this.handleOpenEmail(message);
 				return true;
 			case 'getMemberHoursHistory':
 				await this.handleGetMemberHoursHistory(webview, message);
@@ -565,6 +569,21 @@ export class JiraMessageHandler {
 					userStoryId: message.userStoryId
 				});
 			}
+		}
+	}
+
+	/** Opens the mail client for a team member's address; anything but a single address is refused. */
+	private async handleOpenEmail(message: any): Promise<void> {
+		const uri = mailtoUri(message?.email);
+		if (!uri) {
+			this.errorHandler.logWarning('Refused to open an email link: not a single email address', 'openEmail');
+			return;
+		}
+		try {
+			this.errorHandler.logInfo('Opening the mail client for a team member', 'openEmail');
+			await vscode.env.openExternal(vscode.Uri.parse(uri));
+		} catch (error) {
+			this.errorHandler.handleError(error instanceof Error ? error : new Error(String(error)), 'openEmail');
 		}
 	}
 

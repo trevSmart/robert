@@ -765,16 +765,9 @@ const AboutLinks = styled.div`
 	flex-wrap: wrap;
 	gap: 6px 18px;
 	font-size: 12px;
-	a {
-		color: var(--vscode-textLink-foreground);
-		text-decoration: none;
-	}
-	a:hover {
-		text-decoration: underline;
-	}
 `;
 
-function AboutSection({ about, onShowLogs }: { about: AboutModel; onShowLogs: () => void }) {
+function AboutSection({ about, onOpenLink, onShowLogs }: { about: AboutModel; onOpenLink: (index: number) => void; onShowLogs: () => void }) {
 	const logo = typeof window !== 'undefined' ? window.rebusLogoUri : undefined;
 	return (
 		<section>
@@ -792,10 +785,11 @@ function AboutSection({ about, onShowLogs }: { about: AboutModel; onShowLogs: ()
 				<dd>{about.host}</dd>
 			</AboutList>
 			<AboutLinks>
-				{about.links.map(link => (
-					<a key={link.url} href={link.url} target="_blank" rel="noreferrer">
+				{/* The host opens its own link by position: no URL from a message goes into the page. */}
+				{about.links.map((link, index) => (
+					<LinkButton key={link.label} type="button" onClick={() => onOpenLink(index)}>
 						{link.label}
-					</a>
+					</LinkButton>
 				))}
 				<LinkButton type="button" onClick={onShowLogs}>
 					Show logs
@@ -1009,7 +1003,7 @@ export function SettingsDialog() {
 						<Note>Loading settings…</Note>
 					) : section === 'about' ? (
 						state.about ? (
-							<AboutSection about={state.about} onShowLogs={() => post({ command: 'settingsShowLogs' })} />
+							<AboutSection about={state.about} onOpenLink={index => post({ command: 'settingsOpenLink', index })} onShowLogs={() => post({ command: 'settingsShowLogs' })} />
 						) : (
 							<Note>No information available.</Note>
 						)

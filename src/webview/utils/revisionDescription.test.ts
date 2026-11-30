@@ -192,6 +192,11 @@ describe('htmlToPlainText', () => {
 		expect(htmlToPlainText('<ol><li>Uno<ol><li>Uno.a</li></ol></li></ol>')).toBe('• Uno\n• Uno.a');
 	});
 
+	it('leaves no tag behind when stripping one reveals another', () => {
+		expect(htmlToPlainText('<<b>script>alert(1)<</b>/script>')).not.toContain('<');
+		expect(htmlToPlainText('<scr<b>ipt>alert(1)</scr</b>ipt>')).not.toContain('<');
+	});
+
 	it('turns <br> into a line break', () => {
 		expect(htmlToPlainText('Uno<br/>Dos')).toBe('Uno\nDos');
 	});

@@ -213,6 +213,10 @@ describe('Uri', () => {
 		expect(uri.authority).toBe('example.atlassian.net');
 		expect(uri.toString()).toBe('https://example.atlassian.net/browse/DSS-1?x=1#top');
 	});
+
+	it('keeps URIs without an authority (mailto) without the // separator', () => {
+		expect(Uri.parse('mailto:ana@example.com').toString()).toBe('mailto:ana%40example.com');
+	});
 });
 
 describe('theme injection', () => {

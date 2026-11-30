@@ -2,6 +2,7 @@ import { type FC, useState, useEffect, useMemo } from 'react';
 import Avatar from '../../common/Avatar';
 import ScreenHeader from '../../common/ScreenHeader';
 import { getVsCodeApi } from '../../../utils/vscodeApi';
+import EmailLink from '../../common/EmailLink';
 import type { TeamMember } from '../TeamSection';
 import { progressColor, type SprintHoursPoint } from './teamShared';
 
@@ -559,25 +560,7 @@ const TeamMemberDetail: FC<TeamMemberDetailProps> = ({ member, onBack }) => {
 								Loading…
 							</span>
 						) : emailAddress ? (
-							<a
-								href={`mailto:${emailAddress}`}
-								style={{
-									fontSize: '13px',
-									color: 'var(--vscode-textLink-foreground)',
-									textDecoration: 'none',
-									overflow: 'hidden',
-									textOverflow: 'ellipsis',
-									whiteSpace: 'nowrap'
-								}}
-								onMouseEnter={e => {
-									(e.currentTarget as HTMLAnchorElement).style.textDecoration = 'underline';
-								}}
-								onMouseLeave={e => {
-									(e.currentTarget as HTMLAnchorElement).style.textDecoration = 'none';
-								}}
-							>
-								{emailAddress}
-							</a>
+							<EmailLink email={emailAddress} style={{ fontSize: '13px' }} />
 						) : (
 							<span style={{ fontSize: '13px', color: 'var(--vscode-foreground)' }}>—</span>
 						)}

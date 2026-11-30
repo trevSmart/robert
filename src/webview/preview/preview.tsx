@@ -15,6 +15,7 @@ import { installMockHost } from './mockHost';
 import interFontUrl from '../../../resources/fonts/Inter-Variable.woff2?url';
 import jiraLogoUrl from '../../../resources/icons/jira-logo.webp?url';
 import rallyLogoUrl from '../../../resources/icons/rally-logo.webp?url';
+import robertLogoUrl from '../../../resources/icons/robert-logo.png?url';
 
 const requested = new URLSearchParams(window.location.search).get('theme');
 const theme: ThemeKind = requested === 'light' || requested === 'dark' ? requested : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -31,6 +32,7 @@ window.timestamp = new Date().toISOString();
 window.interFontUri = interFontUrl;
 window.jiraLogoUri = jiraLogoUrl;
 window.rallyLogoUri = rallyLogoUrl;
+window.rebusLogoUri = robertLogoUrl;
 window.robertProvider = 'jira';
 
 installMockHost();

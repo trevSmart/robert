@@ -100,4 +100,20 @@ const ProjectChip: FC<ProjectChipProps> = ({ project, size = 'sm', style }) => {
 	);
 };
 
+/**
+ * Several projects in one place (a sprint shared by projects, a table cell): one chip each,
+ * on one line; an em dash when there is none. The container clips what doesn't fit.
+ */
+export const ProjectChips: FC<{ projects: Array<string | null | undefined>; style?: CSSProperties }> = ({ projects, style }) => {
+	const list = [...new Set(projects.filter((project): project is string => Boolean(project)))];
+	if (!list.length) return <span style={{ color: 'var(--vscode-descriptionForeground)' }}>—</span>;
+	return (
+		<span title={list.length > 1 ? `Projects: ${list.join(', ')}` : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', maxWidth: '100%', minWidth: 0, overflow: 'hidden', verticalAlign: 'middle', ...style }}>
+			{list.map(project => (
+				<ProjectChip key={project} project={project} style={{ maxWidth: '100%', minWidth: 0, flexShrink: 1 }} />
+			))}
+		</span>
+	);
+};
+
 export default ProjectChip;

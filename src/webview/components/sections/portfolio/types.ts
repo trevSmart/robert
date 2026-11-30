@@ -15,8 +15,8 @@ export interface PortfolioIteration {
 	_ref: string;
 }
 
+/** Filters of All User Stories. The project is not one of them: the navigation bar's project selector scopes every view. */
 export interface UserStoryFilters {
-	project: string;
 	sprint: string;
 }
 
@@ -75,6 +75,5 @@ export interface PortfolioViewProps {
 	collaborationEnabled?: boolean;
 	/** Filtres del llistat All User Stories. Sense `onUserStoryFiltersChange` no es mostren. */
 	userStoryFilters?: UserStoryFilters;
-	userStoryFilterProjects?: string[];
 	onUserStoryFiltersChange?: (filters: UserStoryFilters) => void;
 }

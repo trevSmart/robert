@@ -772,6 +772,8 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	// With sprints of several projects in the month, the legend groups them under each project's chip.
 	const legendGroups = groupIterationsByProject(orderedIterations);
 	const showLegendGroups = legendGroups.length > 1;
+	// Narrower bars when the groups share the row.
+	const legendBarWidth = showLegendGroups ? 110 : 140;
 
 	// Helper function to check if a day is an end date for any iteration in the month
 	const isSprintEndDay = (dayDate: Date) => {
@@ -1595,109 +1597,111 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 						maxWidth: '800px',
 						margin: '24px auto 0 auto',
 						display: 'flex',
-						justifyContent: 'flex-end'
+						flexWrap: 'wrap',
+						justifyContent: 'flex-end',
+						alignItems: 'flex-start',
+						// Several projects: one column per project group, side by side, wrapping when narrow.
+						gap: '16px 36px'
 					}}
 				>
-					<div
-						style={{
-							display: 'grid',
-							gridTemplateColumns: 'minmax(0, 1fr) 140px',
-							columnGap: '10px',
-							rowGap: '9px', // increased spacing between legend rows by 1px
-							alignItems: 'center',
-							width: '100%',
-							fontSize: '12px',
-							color: themeColors.descriptionForeground
-						}}
-					>
-						{/* Show iteration legends dynamically for any month, grouped by project when there are several */}
-						{legendGroups.map((group, groupIndex) => (
-							<React.Fragment key={group.key || 'no-project'}>
-								{showLegendGroups && (
+					{legendGroups.map(group => (
+						<div
+							key={group.key || 'no-project'}
+							style={{
+								display: 'grid',
+								gridTemplateColumns: `minmax(0, 1fr) ${legendBarWidth}px`,
+								columnGap: '10px',
+								rowGap: '9px', // increased spacing between legend rows by 1px
+								alignItems: 'center',
+								fontSize: '12px',
+								color: themeColors.descriptionForeground,
+								...(showLegendGroups ? { flex: '0 1 240px', minWidth: '180px' } : { width: '100%' })
+							}}
+						>
+							{showLegendGroups && (
+								<div
+									style={{
+										gridColumn: '1 / -1',
+										display: 'flex',
+										justifyContent: 'flex-end',
+										alignItems: 'center',
+										flexWrap: 'wrap',
+										gap: '6px',
+										marginBottom: '1px'
+									}}
+								>
+									{group.projects.length ? group.projects.map(project => <ProjectChip key={project} project={project} />) : <span style={{ fontSize: '11px', color: themeColors.descriptionForeground }}>No project</span>}
+								</div>
+							)}
+							{group.iterations.map(iteration => (
+								<div key={iteration.objectId} style={{ display: 'contents' }}>
 									<div
 										style={{
-											gridColumn: '1 / -1',
 											display: 'flex',
-											justifyContent: 'flex-end',
 											alignItems: 'center',
-											flexWrap: 'wrap',
-											gap: '6px',
-											marginTop: groupIndex === 0 ? 0 : '7px'
+											justifyContent: 'flex-end',
+											gap: '8px',
+											minWidth: 0
 										}}
 									>
-										{group.projects.length ? group.projects.map(project => <ProjectChip key={project} project={project} />) : <span style={{ fontSize: '11px', color: themeColors.descriptionForeground }}>No project</span>}
-									</div>
-								)}
-								{group.iterations.map(iteration => (
-									<div key={iteration.objectId} style={{ display: 'contents' }}>
 										<div
 											style={{
-												display: 'flex',
-												alignItems: 'center',
-												justifyContent: 'flex-end',
-												gap: '8px',
-												minWidth: 0
-											}}
-										>
-											<div
-												style={{
-													width: '7px',
-													height: '7px',
-													borderRadius: '50%',
-													backgroundColor: iterationColorMap.get(iteration.objectId) || 'var(--vscode-progressBar-background)',
-													opacity: 0.9,
-													flexShrink: 0
-												}}
-											></div>
-											<span
-												style={{
-													textAlign: 'right',
-													cursor: onIterationClick ? 'pointer' : 'default',
-													color: themeColors.foreground,
-													textDecoration: 'none',
-													fontSize: '12px',
-													whiteSpace: 'nowrap',
-													overflow: 'hidden',
-													textOverflow: 'ellipsis'
-												}}
-												onClick={() => onIterationClick?.(iteration)}
-											>
-												{iteration.name}
-											</span>
-										</div>
-										<div
-											style={{
-												position: 'relative',
-												width: '140px',
-												height: '6px',
-												borderRadius: '999px',
-												backgroundColor: lightTheme ? '#e0e0e0' : '#404040',
-												overflow: 'hidden',
+												width: '7px',
+												height: '7px',
+												borderRadius: '50%',
+												backgroundColor: iterationColorMap.get(iteration.objectId) || 'var(--vscode-progressBar-background)',
+												opacity: 0.9,
 												flexShrink: 0
 											}}
+										></div>
+										<span
+											style={{
+												textAlign: 'right',
+												cursor: onIterationClick ? 'pointer' : 'default',
+												color: themeColors.foreground,
+												textDecoration: 'none',
+												fontSize: '12px',
+												whiteSpace: 'nowrap',
+												overflow: 'hidden',
+												textOverflow: 'ellipsis'
+											}}
+											onClick={() => onIterationClick?.(iteration)}
 										>
-											{(() => {
-												const baseColor = iterationColorMap.get(iteration.objectId) || '#2196f3';
-												const endColor = addRedToColor(baseColor, 120);
-												return (
-													<div
-														style={{
-															width: sprintBarsAnimated ? `${getIterationProgress(iteration)}%` : '0%',
-															height: '100%',
-															backgroundImage: `linear-gradient(90deg, ${baseColor}, ${endColor})`,
-															borderRadius: '999px',
-															filter: lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
-															transition: sprintBarsTransition ? 'width 800ms cubic-bezier(0.22, 0.61, 0.36, 1) 200ms' : 'none'
-														}}
-													/>
-												);
-											})()}
-										</div>
+											{iteration.name}
+										</span>
 									</div>
-								))}
-							</React.Fragment>
-						))}
-					</div>
+									<div
+										style={{
+											position: 'relative',
+											width: `${legendBarWidth}px`,
+											height: '6px',
+											borderRadius: '999px',
+											backgroundColor: lightTheme ? '#e0e0e0' : '#404040',
+											overflow: 'hidden',
+											flexShrink: 0
+										}}
+									>
+										{(() => {
+											const baseColor = iterationColorMap.get(iteration.objectId) || '#2196f3';
+											const endColor = addRedToColor(baseColor, 120);
+											return (
+												<div
+													style={{
+														width: sprintBarsAnimated ? `${getIterationProgress(iteration)}%` : '0%',
+														height: '100%',
+														backgroundImage: `linear-gradient(90deg, ${baseColor}, ${endColor})`,
+														borderRadius: '999px',
+														filter: lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
+														transition: sprintBarsTransition ? 'width 800ms cubic-bezier(0.22, 0.61, 0.36, 1) 200ms' : 'none'
+													}}
+												/>
+											);
+										})()}
+									</div>
+								</div>
+							))}
+						</div>
+					))}
 				</div>
 			)}
 			{hoveredEvent &&

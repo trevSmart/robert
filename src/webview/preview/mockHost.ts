@@ -8,7 +8,7 @@
  *
  * Preview only: never imported by the extension or the standalone app.
  */
-import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
+import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, revisionsOf, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
 import type { UserStory } from '../../types/rally';
 import { applySettingsWrite, settingsState } from './mockSettings';
 
@@ -16,12 +16,31 @@ type Message = Record<string, unknown> & { command?: string };
 
 const REPLY_DELAY_MS = 180;
 
+const params = new URLSearchParams(window.location.search);
+
+/**
+ * `?projectScope=site` previews Jira with no project configured: the selector lists every project
+ * of the site (the sample ones plus generated `P01`, `P02`...), with names and no stored colours.
+ */
+const SITE_MODE = params.get('projectScope') === 'site';
+const SITE_PROJECT_COUNT = 40;
+const SITE_AREAS = ['Billing', 'Mobile app', 'Data warehouse', 'Customer portal', 'Identity', 'Payments', 'Search', 'Notifications', 'Reporting', 'Onboarding', 'Infrastructure', 'Support desk'];
+const SITE_NAMES: Record<string, string> = { DSS: 'Digital Self-Service', ABC: 'Accounts and Billing Core', PLATFORM: 'Platform' };
+for (let index = 1; index <= SITE_PROJECT_COUNT - PROJECTS.length; index += 1) {
+	const area = SITE_AREAS[(index - 1) % SITE_AREAS.length];
+	const wave = Math.floor((index - 1) / SITE_AREAS.length);
+	SITE_NAMES[`P${String(index).padStart(2, '0')}`] = wave ? `${area} (team ${wave + 1})` : area;
+}
+const SITE_PROJECTS = Object.keys(SITE_NAMES);
+
 /** `?projects=DSS` (comma-separated) previews a workspace configured with fewer projects. */
-const requestedProjects = (new URLSearchParams(window.location.search).get('projects') ?? '')
+const requestedProjects = (params.get('projects') ?? '')
 	.split(',')
 	.map(project => project.trim())
 	.filter(project => PROJECTS.includes(project));
-const CONFIGURED_PROJECTS = requestedProjects.length ? requestedProjects : PROJECTS;
+const CONFIGURED_PROJECTS = SITE_MODE ? [] : requestedProjects.length ? requestedProjects : PROJECTS;
+/** Projects the selector offers: the configured ones, or every site project in site mode. */
+const SCOPE_PROJECTS = SITE_MODE ? SITE_PROJECTS : CONFIGURED_PROJECTS;
 
 let activeProjects: string[] | null = null;
 let projectOrder = [...CONFIGURED_PROJECTS];
@@ -35,12 +54,25 @@ function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
 }
 
 function activeProjectList(): string[] {
-	return activeProjects ?? CONFIGURED_PROJECTS;
+	return activeProjects ?? SCOPE_PROJECTS;
 }
 
 function projectScope() {
+	if (SITE_MODE) {
+		return { source: 'site' as const, projects: SITE_PROJECTS, active: activeProjects, names: { ...SITE_NAMES }, colors: {}, customColors: {} };
+	}
 	const projects = [...projectOrder.filter(project => CONFIGURED_PROJECTS.includes(project)), ...CONFIGURED_PROJECTS.filter(project => !projectOrder.includes(project))];
 	return { projects, active: activeProjects, colors: Object.fromEntries(CONFIGURED_PROJECTS.map(project => [project, PROJECTS.indexOf(project)])), customColors: { ...customColors } };
+}
+
+/** Projects the loading view should name for the scope currently in the preview. */
+function loadingProjects(): Array<{ key: string; name?: string }> {
+	const scope = projectScope();
+	const names = 'names' in scope ? scope.names : undefined;
+	return (scope.active ?? scope.projects).map(key => {
+		const name = names?.[key];
+		return name && name !== key ? { key, name } : { key };
+	});
 }
 
 function inScope(project: string | null | undefined): boolean {
@@ -138,9 +170,9 @@ function handle(message: Message): void {
 			return;
 		case 'setActiveProject': {
 			if (Array.isArray(message.projects)) {
-				const picked = message.projects.filter((project): project is string => typeof project === 'string' && CONFIGURED_PROJECTS.includes(project));
-				activeProjects = !picked.length || picked.length >= CONFIGURED_PROJECTS.length ? null : CONFIGURED_PROJECTS.filter(project => picked.includes(project));
-			} else if (typeof message.project === 'string' && CONFIGURED_PROJECTS.includes(message.project)) {
+				const picked = message.projects.filter((project): project is string => typeof project === 'string' && SCOPE_PROJECTS.includes(project));
+				activeProjects = !picked.length || picked.length >= SCOPE_PROJECTS.length ? null : SCOPE_PROJECTS.filter(project => picked.includes(project));
+			} else if (typeof message.project === 'string' && SCOPE_PROJECTS.includes(message.project)) {
 				activeProjects = [message.project];
 			} else {
 				activeProjects = null;
@@ -180,7 +212,19 @@ function handle(message: Message): void {
 				});
 				return;
 			}
-			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
+			const slow = params.get('projectLoad') === 'slow';
+			if (slow && SITE_MODE) {
+				const all = SITE_PROJECTS.map(key => ({ key, name: SITE_NAMES[key] }));
+				reply({ command: 'projectDataLoading', phase: 'site', projects: [], listComplete: false, done: 0, total: 0 }, 0);
+				reply({ command: 'projectDataLoading', phase: 'site', projects: all.slice(0, 12), listComplete: false, done: 12, total: all.length }, 700);
+				reply({ command: 'projectDataLoading', phase: 'data', projects: all, listComplete: true, projectScope: projectScope(), done: 80, total: 400 }, 1400);
+				reply({ command: 'projectDataLoading', phase: 'data', done: 240, total: 400, listComplete: true }, 2200);
+				reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false }, 3200);
+				return;
+			}
+			const loading = loadingProjects();
+			reply({ command: 'projectDataLoading', phase: 'data', projects: loading, listComplete: true, projectScope: projectScope(), done: 0, total: Math.max(loading.length, 1) }, 0);
+			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false }, slow ? 2800 : REPLY_DELAY_MS);
 			return;
 		}
 		case 'getJiraCurrentUser':
@@ -226,7 +270,12 @@ function handle(message: Message): void {
 		}
 		case 'getUserStoryRevisionsCount': {
 			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryObjectId);
-			reply({ type: 'revisionsCountLoaded', objectId: message.userStoryObjectId, count: story?.revisionsCount ?? 0 });
+			reply({ type: 'revisionsCountLoaded', objectId: message.userStoryObjectId, count: story ? revisionsOf(story).length : 0 });
+			return;
+		}
+		case 'getUserStoryRevisions': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryObjectId);
+			reply({ type: 'revisionsLoaded', revisions: story ? revisionsOf(story) : [] });
 			return;
 		}
 		case 'loadUserStoryByObjectId':

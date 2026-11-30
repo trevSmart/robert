@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import styled, { css, keyframes } from 'styled-components';
 import { ProjectMarker, ProjectMarkerStack } from './ProjectChip';
 import { getProjectColors, setProjectColorAssignments, setProjectColorOverrides } from '../../utils/projectColors';
-import ProjectCustomizeDialog from './ProjectCustomizeDialog';
+import ProjectCustomizeDialog, { PROJECT_SETTING_KEYS } from './ProjectCustomizeDialog';
 import Checkbox from './Checkbox';
 import { isLightTheme } from '../../utils/themeColors';
 import { menuPlacement, moveActiveIndex, type MenuPlacement } from '../../utils/selectNavigation';
-import { commitSelection, resolvedProjects, sameProjectSelection, triggerLabel } from '../../utils/projectScopeSelection';
+import { commitSelection, filterProjects, resolvedProjects, sameProjectSelection, showProjectSearch, toggleDraftProject, triggerLabel } from '../../utils/projectScopeSelection';
 import { PROJECT_SELECTOR_CEILING, PROJECT_SELECTOR_FLOOR, projectSelectorMaxWidth } from '../../utils/projectSelectorWidth';
 import { setProjectsInView } from '../../utils/projectsInView';
 
@@ -19,10 +19,24 @@ export interface ProjectScope {
 	colors?: Record<string, number>;
 	/** Hex colour the user picked. Missing projects keep the palette colour. */
 	customColors?: Record<string, string>;
+	/** `site`: projects come from the whole Jira site instead of the setting. */
+	source?: 'configured' | 'site';
+	/** Display name of each project key (site mode only). */
+	names?: Record<string, string>;
+}
+
+function readNames(value: unknown): Record<string, string> {
+	const names: Record<string, string> = {};
+	if (value && typeof value === 'object') {
+		for (const [key, name] of Object.entries(value)) {
+			if (typeof name === 'string') names[key] = name;
+		}
+	}
+	return names;
 }
 
 /** Reads a `projectScopeChanged` / preload payload and registers its colours for the markers. */
-export function readProjectScope(message: { projects?: unknown; active?: unknown; colors?: unknown; customColors?: unknown }): ProjectScope {
+export function readProjectScope(message: { projects?: unknown; active?: unknown; colors?: unknown; customColors?: unknown; source?: unknown; names?: unknown }): ProjectScope {
 	const legacyActive = message.active;
 	let active: string[] | null = null;
 	if (legacyActive === null || legacyActive === undefined) {
@@ -41,7 +55,9 @@ export function readProjectScope(message: { projects?: unknown; active?: unknown
 		projects,
 		active,
 		colors: (message.colors ?? undefined) as ProjectScope['colors'],
-		customColors: (message.customColors ?? undefined) as ProjectScope['customColors']
+		customColors: (message.customColors ?? undefined) as ProjectScope['customColors'],
+		source: message.source === 'site' ? 'site' : 'configured',
+		names: readNames(message.names)
 	};
 	setProjectColorAssignments(scope.colors);
 	setProjectColorOverrides(scope.customColors);
@@ -65,7 +81,7 @@ const TAB_SLACK = 2;
 /** Next or previous tab stop outside the portaled project menu. */
 function focusAdjacent(from: HTMLElement, direction: 1 | -1): void {
 	const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-	const stops = [...document.querySelectorAll<HTMLElement>(selector)].filter(element => element.tabIndex >= 0 && !element.hasAttribute('data-project-option'));
+	const stops = [...document.querySelectorAll<HTMLElement>(selector)].filter(element => element.tabIndex >= 0 && !element.closest('[data-project-menu]'));
 	const index = stops.indexOf(from);
 	if (index < 0) return;
 	stops[index + direction]?.focus();
@@ -175,7 +191,7 @@ const Chevron = styled.span<{ $open: boolean }>`
 	transition: transform 0.15s ease;
 `;
 
-const Menu = styled.ul<{ $lightTheme: boolean; $upwards: boolean; $closing: boolean }>`
+const Menu = styled.ul<{ $lightTheme: boolean; $upwards: boolean; $closing: boolean; $searchable: boolean }>`
 	--select-menu-shift: ${({ $upwards }) => ($upwards ? '4px' : '-4px')};
 	position: fixed;
 	z-index: 10001;
@@ -185,7 +201,25 @@ const Menu = styled.ul<{ $lightTheme: boolean; $upwards: boolean; $closing: bool
 	list-style: none;
 	min-width: 160px;
 	max-width: min(${PROJECT_SELECTOR_CEILING}px, calc(100vw - 16px));
-	overflow-y: auto;
+	${({ $searchable }) =>
+		$searchable
+			? css`
+					/* Search box and footer stay put; only the project rows scroll. */
+					display: flex;
+					flex-direction: column;
+					overflow: hidden;
+					& > li {
+						flex-shrink: 0;
+					}
+					& > li[data-project-scroll] {
+						flex: 1 1 auto;
+						min-height: 0;
+						overflow-y: auto;
+					}
+				`
+			: css`
+					overflow-y: auto;
+				`};
 	background-color: color-mix(in srgb, var(--vscode-editor-background) ${({ $lightTheme }) => ($lightTheme ? '75%' : '72%')}, transparent);
 	backdrop-filter: blur(3px) saturate(140%);
 	-webkit-backdrop-filter: blur(3px) saturate(140%);
@@ -249,6 +283,58 @@ const RowLabel = styled.span`
 	text-overflow: ellipsis;
 `;
 
+/** Project key followed by its name: the key keeps its width, only the name is cut. */
+const RowKey = styled(RowLabel)`
+	flex-shrink: 0;
+`;
+
+/** Project name next to its key (site projects). */
+const RowName = styled.span`
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--vscode-descriptionForeground);
+`;
+
+const SearchItem = styled.li`
+	padding: 0 8px 6px;
+`;
+
+const SearchInput = styled.input`
+	display: block;
+	width: 100%;
+	height: 24px;
+	box-sizing: border-box;
+	padding: 2px 6px;
+	font-family: inherit;
+	font-size: 12px;
+	color: var(--vscode-input-foreground);
+	background-color: var(--vscode-input-background);
+	border: 1px solid var(--vscode-input-border, transparent);
+	border-radius: 4px;
+	outline: none;
+	&::placeholder {
+		color: var(--vscode-input-placeholderForeground);
+	}
+	&:focus {
+		border-color: var(--vscode-focusBorder);
+	}
+`;
+
+const RowList = styled.ul`
+	margin: 0;
+	padding: 0;
+	list-style: none;
+`;
+
+const EmptyRow = styled.li`
+	padding: 7px 14px;
+	font-size: 12px;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	cursor: default;
+`;
+
 const Divider = styled.li`
 	height: 0;
 	margin: 6px 0;
@@ -274,9 +360,10 @@ function ChevronDownIcon() {
 }
 
 /**
- * Project selector of the navigation bar. With one configured project it only names it (there is
- * nothing to choose); with several, the menu keeps checkboxes open until it closes, then applies
- * the combination once. Nothing shows when no project is configured (Jira: the whole site).
+ * Project selector of the navigation bar. With one project it only names it (there is nothing to
+ * choose); with several, the menu keeps checkboxes open until it closes, then applies the
+ * combination once. The projects are the configured ones or, in site mode (Jira with no project
+ * configured), every project of the site; above `PROJECT_SEARCH_THRESHOLD` the menu adds a search box.
  */
 const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onChange }) => {
 	const [customizing, setCustomizing] = useState(false);
@@ -290,13 +377,18 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 	const [placement, setPlacement] = useState<MenuPlacement | null>(null);
 	const [draft, setDraft] = useState<string[]>([]);
 	const [maxWidth, setMaxWidth] = useState(PROJECT_SELECTOR_FLOOR);
+	const [query, setQuery] = useState('');
+	const searchable = showProjectSearch(scope);
+	const siteMode = scope.source === 'site';
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const singleRef = useRef<HTMLDivElement>(null);
 	const menuRef = useRef<HTMLUListElement>(null);
 	const allCheckboxRef = useRef<HTMLInputElement>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
 	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const skipCommitRef = useRef(false);
-	const pendingFocusRef = useRef<number | null>(null);
+	/** What to focus once the menu is placed: an option index, or the search box. */
+	const pendingFocusRef = useRef<number | 'search' | null>(null);
 
 	const applyDraft = useCallback(() => {
 		const next = commitSelection(draft, scope.projects);
@@ -315,18 +407,20 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				setOpen(false);
 				setClosing(false);
 				setPlacement(null);
+				setQuery('');
 			}, MENU_CLOSE_MS);
 		},
 		[applyDraft]
 	);
 
 	const openMenu = useCallback(
-		(focusIndex?: number) => {
+		(focusTarget?: number | 'search') => {
 			if (closeTimerRef.current) {
 				clearTimeout(closeTimerRef.current);
 				closeTimerRef.current = null;
 			}
-			pendingFocusRef.current = focusIndex ?? null;
+			pendingFocusRef.current = focusTarget ?? (showProjectSearch(scope) ? 'search' : null);
+			setQuery('');
 			setDraft(resolvedProjects(scope));
 			setClosing(false);
 			setPlacement(null);
@@ -344,7 +438,8 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 
 	useLayoutEffect(() => {
 		if (!expanded || pendingFocusRef.current === null || !placement) return;
-		const option = menuRef.current?.querySelectorAll<HTMLElement>('[data-project-option]')[pendingFocusRef.current];
+		const pending = pendingFocusRef.current;
+		const option = pending === 'search' ? searchRef.current : menuRef.current?.querySelectorAll<HTMLElement>('[data-project-option]')[pending];
 		if (!option) return;
 		option.focus();
 		if (document.activeElement === option) pendingFocusRef.current = null;
@@ -355,8 +450,10 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 		const trigger = triggerRef.current.getBoundingClientRect();
 		const menu = menuRef.current;
 		menu.style.minWidth = `${Math.max(trigger.width, 180)}px`;
+		// Filtering must not make a long list jump in width: keep the width of the full list.
+		if (searchable) menu.style.width = `${menu.offsetWidth}px`;
 		setPlacement(menuPlacement({ top: trigger.top, bottom: trigger.bottom, left: trigger.left, width: trigger.width }, menu.scrollHeight, { width: window.innerWidth, height: window.innerHeight }, menu.offsetWidth));
-	}, [open, placement, draft.length, scope.projects.length]);
+	}, [open, placement, draft.length, scope.projects.length, searchable]);
 
 	useEffect(() => {
 		if (!expanded) return;
@@ -446,33 +543,38 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 	}
 
 	const toggleProject = (project: string) => {
-		setDraft(current => {
-			const has = current.includes(project);
-			if (has) {
-				if (current.length <= 1) return current;
-				return current.filter(name => name !== project);
-			}
-			const next = [...current, project];
-			return scope.projects.filter(name => next.includes(name));
-		});
+		setDraft(current => toggleDraftProject(current, project, scope));
 	};
 
 	const selectAll = () => setDraft(scope.projects.slice());
 
-	const optionCount = scope.projects.length + 2;
+	// Options: "All projects", the projects matching the search, the footer action.
+	const visibleProjects = filterProjects(scope, query);
+	const optionCount = visibleProjects.length + 2;
 
 	const focusOption = (index: number) => {
 		menuRef.current?.querySelectorAll<HTMLElement>('[data-project-option]')[index]?.focus();
 	};
 
+	const focusTarget = (target: number | 'search') => {
+		if (target === 'search') searchRef.current?.focus();
+		else focusOption(target);
+	};
+
 	const focusInsideMenu = (target: EventTarget | null) => target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target));
 
-	const onFocusOut = (event: React.FocusEvent) => {
+	const closeWhenFocusLeaves = (event: React.FocusEvent) => {
 		if (!expanded || focusInsideMenu(event.relatedTarget)) return;
 		closeMenu(false);
 	};
 
 	const onOptionKeyDown = (index: number, event: React.KeyboardEvent<HTMLElement>) => {
+		// Above the first option sits the search box.
+		if (searchable && index === 0 && (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey))) {
+			event.preventDefault();
+			searchRef.current?.focus();
+			return;
+		}
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
 			event.preventDefault();
 			const action = event.key === 'ArrowDown' ? 'next' : event.key === 'ArrowUp' ? 'previous' : event.key === 'Home' ? 'first' : 'last';
@@ -507,6 +609,90 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 		closeMenu(false, false);
 	};
 
+	// Site mode: the project list is the project setting itself, so offer to fill it in.
+	const chooseProjects = () => {
+		closeMenu(true);
+		window.postMessage({ command: 'showSettings', section: 'provider', focusSettings: PROJECT_SETTING_KEYS }, '*');
+	};
+
+	const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+		if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			focusOption(0);
+			return;
+		}
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closeMenu(true);
+			return;
+		}
+		if (event.key !== 'Tab') return;
+		event.preventDefault();
+		if (!event.shiftKey) {
+			focusOption(0);
+			return;
+		}
+		closeMenu(false);
+		triggerRef.current?.focus();
+	};
+
+	const allRow = (
+		<Row onMouseDown={event => event.preventDefault()} onClick={selectAll}>
+			<Checkbox
+				ref={allCheckboxRef}
+				id={allCheckboxId}
+				data-project-option=""
+				checked={draftAll}
+				indeterminate={draftSome}
+				aria-label="All projects"
+				onClick={event => event.stopPropagation()}
+				onChange={selectAll}
+				onKeyDown={event => {
+					if (event.key === 'Enter' || event.key === ' ') {
+						event.preventDefault();
+						selectAll();
+						return;
+					}
+					onOptionKeyDown(0, event);
+				}}
+			/>
+			{!siteMode && <ProjectMarkerStack projects={scope.projects} size={10} />}
+			<RowLabel title={siteMode ? 'All projects on the Jira site' : `All projects (${scope.projects.join(', ')})`}>All projects</RowLabel>
+		</Row>
+	);
+
+	const projectRows = visibleProjects.map((project, index) => {
+		const checked = draft.includes(project);
+		const name = scope.names?.[project];
+		const shownName = name && name !== project ? name : null;
+		const rowTitle = shownName ? `Project: ${project} — ${shownName}` : `Project: ${project}`;
+		return (
+			<Row key={project} onMouseDown={event => event.preventDefault()} onClick={() => toggleProject(project)}>
+				<Checkbox
+					data-project-option=""
+					checked={checked}
+					aria-label={shownName ? `${project} — ${shownName}` : project}
+					onClick={event => event.stopPropagation()}
+					onChange={() => toggleProject(project)}
+					onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							toggleProject(project);
+							return;
+						}
+						onOptionKeyDown(index + 1, event);
+					}}
+				/>
+				<ProjectMarker project={project} size={10} />
+				{shownName ? <RowKey title={rowTitle}>{project}</RowKey> : <RowLabel title={rowTitle}>{project}</RowLabel>}
+				{shownName && <RowName title={rowTitle}>{shownName}</RowName>}
+			</Row>
+		);
+	});
+
+	const footerAction = siteMode ? chooseProjects : openCustomize;
+
 	const menu =
 		open &&
 		createPortal(
@@ -515,76 +701,51 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				id={listId}
 				role="group"
 				aria-labelledby={triggerId}
+				data-project-menu=""
 				$lightTheme={isLightTheme()}
 				$upwards={Boolean(placement?.openUpwards)}
 				$closing={closing}
-				onFocusOut={onFocusOut}
+				$searchable={searchable}
+				onBlur={closeWhenFocusLeaves}
 				style={placement ? { top: placement.top, left: placement.left, maxHeight: placement.maxHeight } : { top: 0, left: 0, visibility: 'hidden' as const }}
 			>
-				<Row onMouseDown={event => event.preventDefault()} onClick={selectAll}>
-					<Checkbox
-						ref={allCheckboxRef}
-						id={allCheckboxId}
-						data-project-option=""
-						checked={draftAll}
-						indeterminate={draftSome}
-						aria-label="All projects"
-						onClick={event => event.stopPropagation()}
-						onChange={selectAll}
-						onKeyDown={event => {
-							if (event.key === 'Enter' || event.key === ' ') {
-								event.preventDefault();
-								selectAll();
-								return;
-							}
-							onOptionKeyDown(0, event);
-						}}
-					/>
-					<ProjectMarkerStack projects={scope.projects} size={10} />
-					<RowLabel title={`All projects (${scope.projects.join(', ')})`}>All projects</RowLabel>
-				</Row>
-				{scope.projects.map((project, index) => {
-					const checked = draft.includes(project);
-					return (
-						<Row key={project} onMouseDown={event => event.preventDefault()} onClick={() => toggleProject(project)}>
-							<Checkbox
-								data-project-option=""
-								checked={checked}
-								aria-label={project}
-								onClick={event => event.stopPropagation()}
-								onChange={() => toggleProject(project)}
-								onKeyDown={event => {
-									if (event.key === 'Enter' || event.key === ' ') {
-										event.preventDefault();
-										toggleProject(project);
-										return;
-									}
-									onOptionKeyDown(index + 1, event);
-								}}
-							/>
-							<ProjectMarker project={project} size={10} />
-							<RowLabel title={`Project: ${project}`}>{project}</RowLabel>
-						</Row>
-					);
-				})}
+				{searchable ? (
+					<>
+						<SearchItem>
+							<SearchInput ref={searchRef} type="search" placeholder="Filter projects" aria-label="Filter projects" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={onSearchKeyDown} />
+						</SearchItem>
+						<li data-project-scroll="">
+							<RowList>
+								{allRow}
+								{projectRows}
+								{!visibleProjects.length && <EmptyRow onMouseDown={event => event.preventDefault()}>No projects match</EmptyRow>}
+							</RowList>
+						</li>
+					</>
+				) : (
+					<>
+						{allRow}
+						{projectRows}
+					</>
+				)}
 				<Divider role="separator" />
 				<ActionRow>
 					<ActionButton
 						type="button"
 						data-project-option=""
 						onMouseDown={event => event.preventDefault()}
-						onClick={openCustomize}
+						onClick={footerAction}
 						onKeyDown={event => {
 							if (event.key === 'Enter' || event.key === ' ') {
 								event.preventDefault();
-								openCustomize();
+								footerAction();
 								return;
 							}
-							onOptionKeyDown(scope.projects.length + 1, event);
+							onOptionKeyDown(optionCount - 1, event);
 						}}
 					>
 						<CustomizeIcon />
-						<RowLabel>Customize...</RowLabel>
+						<RowLabel>{siteMode ? 'Choose projects...' : 'Customize...'}</RowLabel>
 					</ActionButton>
 				</ActionRow>
 			</Menu>,
@@ -604,13 +765,13 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 				title={title}
 				$open={expanded}
 				onClick={() => (expanded ? closeMenu(true) : openMenu())}
-				onFocusOut={onFocusOut}
+				onBlur={closeWhenFocusLeaves}
 				onKeyDown={event => {
 					if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey) {
 						event.preventDefault();
-						const index = event.key === 'ArrowUp' ? optionCount - 1 : 0;
-						if (expanded) focusOption(index);
-						else openMenu(index);
+						const target = event.key === 'ArrowUp' ? optionCount - 1 : searchable ? 'search' : 0;
+						if (expanded) focusTarget(target);
+						else openMenu(target);
 						return;
 					}
 					if (event.key === 'Tab' && expanded) {
@@ -620,7 +781,7 @@ const ProjectScopeSelector: React.FC<ProjectScopeSelectorProps> = ({ scope, onCh
 							const trigger = triggerRef.current;
 							if (trigger) queueMicrotask(() => focusAdjacent(trigger, -1));
 						} else {
-							focusOption(0);
+							focusTarget(searchable ? 'search' : 0);
 						}
 						return;
 					}

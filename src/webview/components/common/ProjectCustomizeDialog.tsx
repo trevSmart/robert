@@ -12,7 +12,7 @@ import { getVsCodeApi } from '../../utils/vscodeApi';
  */
 
 /** Settings that list the configured projects; the settings dialog focuses whichever it shows. */
-const PROJECT_SETTING_KEYS = ['robert.jiraProjectKey', 'robert.rallyProjectName'];
+export const PROJECT_SETTING_KEYS = ['robert.jiraProjectKey', 'robert.rallyProjectName'];
 
 interface ProjectCustomizeDialogProps {
 	scope: { projects: string[]; customColors?: Record<string, string> };

@@ -13,7 +13,24 @@ vi.mock('../../ErrorHandler', () => ({
 
 import { resetProjectColorsForTests } from './projectColors';
 import { initProjectPresentation, resetProjectPresentationForTests } from './projectPresentation';
-import { getActiveProjects, getActiveSelection, getConfiguredProjects, getProjectScopeState, initProjectScope, normalizeProjectSelection, parseProjectList, projectScopeKey, resetProjectScopeForTests, sameProjectSelection, setActiveProjects, setProjectPresentation } from './projectScope';
+import { resetSiteProjects, setSiteProjects } from './siteProjects';
+import {
+	getActiveProjects,
+	getActiveSelection,
+	getConfiguredProjects,
+	getProjectScopeState,
+	getSelectableProjects,
+	hasPendingSiteSelection,
+	initProjectScope,
+	normalizeProjectSelection,
+	parseProjectList,
+	projectScopeKey,
+	reconcileSiteSelection,
+	resetProjectScopeForTests,
+	sameProjectSelection,
+	setActiveProjects,
+	setProjectPresentation
+} from './projectScope';
 
 function memento(initial: Record<string, unknown> = {}) {
 	const store = { ...initial };
@@ -136,7 +153,7 @@ describe('project scope', () => {
 
 	it('reports the state for the webview', () => {
 		initProjectScope(memento());
-		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: {} });
+		expect(getProjectScopeState()).toEqual({ source: 'configured', projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: {}, names: {} });
 	});
 
 	it('compares selections by the projects queried, ignoring order', () => {
@@ -174,8 +191,136 @@ describe('project scope', () => {
 		initProjectScope(memento());
 		initProjectPresentation(memento());
 		const state = await setProjectPresentation(['ABC', 'DSS'], { ABC: '#112233' });
-		expect(state).toEqual({ projects: ['ABC', 'DSS'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: { ABC: '#112233' } });
+		expect(state).toEqual({ source: 'configured', projects: ['ABC', 'DSS'], active: null, colors: { DSS: 0, ABC: 1 }, customColors: { ABC: '#112233' }, names: {} });
 		expect(getActiveProjects()).toEqual(['DSS', 'ABC']);
 		expect(projectScopeKey()).toBe('scope[DSS|ABC]');
+	});
+});
+
+describe('site projects (no project configured)', () => {
+	const site = [
+		{ key: 'DSS', name: 'Data' },
+		{ key: 'ABC', name: 'Alpha' },
+		{ key: 'XYZ', name: 'Xylo' }
+	];
+
+	beforeEach(() => {
+		resetProjectScopeForTests();
+		resetProjectColorsForTests();
+		resetProjectPresentationForTests();
+		resetSiteProjects();
+		settings.values = { provider: 'jira', jiraProjectKey: '', jiraBaseUrl: 'https://a.atlassian.net', jiraEmail: 'me@example.com' };
+	});
+
+	it('site list not loaded', () => {
+		initProjectScope(memento());
+		expect(getProjectScopeState()).toEqual({ source: 'site', projects: [], active: null, colors: {}, customColors: {}, names: {} });
+		expect(getActiveProjects()).toEqual([]);
+		expect(getSelectableProjects()).toEqual({ source: 'site', projects: null });
+	});
+
+	it('lists the site projects', () => {
+		initProjectScope(memento());
+		setSiteProjects(site);
+		const state = getProjectScopeState();
+		expect(state.projects).toEqual(['DSS', 'ABC', 'XYZ']);
+		expect(state.names.DSS).toBe('Data');
+		expect(state.colors).toEqual({});
+		expect(getActiveProjects()).toEqual([]);
+	});
+
+	it('narrows to a subset', async () => {
+		const storage = memento();
+		initProjectScope(storage);
+		setSiteProjects(site);
+		await setActiveProjects(['ABC']);
+		expect(getActiveProjects()).toEqual(['ABC']);
+		expect(projectScopeKey()).toBe('scope[ABC]');
+		expect(storage.update).toHaveBeenCalledWith('robert.activeSiteProjects', ['ABC']);
+		expect(storage.update).not.toHaveBeenCalledWith('robert.activeProject', expect.anything());
+	});
+
+	it('all site projects stay unlisted', async () => {
+		initProjectScope(memento());
+		setSiteProjects(site);
+		const state = await setActiveProjects(['DSS', 'ABC', 'XYZ']);
+		expect(state.active).toBeNull();
+		expect(getActiveProjects()).toEqual([]);
+	});
+
+	it('counts a stored site selection as all until the list arrives, then prunes and saves it', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['ABC', 'GONE'] });
+		initProjectScope(storage);
+		expect(hasPendingSiteSelection()).toBe(true);
+		expect(getActiveProjects()).toEqual([]);
+		expect(getProjectScopeState().active).toBeNull();
+		setSiteProjects([site[0], site[1]]);
+		await reconcileSiteSelection();
+		expect(hasPendingSiteSelection()).toBe(false);
+		expect(getActiveProjects()).toEqual(['ABC']);
+		expect(storage.update).toHaveBeenCalledWith('robert.activeSiteProjects', ['ABC']);
+	});
+
+	it('saves all when no stored site project is left', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['GONE'] });
+		initProjectScope(storage);
+		setSiteProjects(site);
+		await reconcileSiteSelection();
+		expect(storage.update).toHaveBeenCalledWith('robert.activeSiteProjects', null);
+		expect(getProjectScopeState().active).toBeNull();
+	});
+
+	it('does not rewrite a site selection that is still valid', async () => {
+		const storage = memento({ 'robert.activeSiteProjects': ['XYZ', 'ABC'] });
+		initProjectScope(storage);
+		setSiteProjects(site);
+		await reconcileSiteSelection();
+		expect(storage.update).not.toHaveBeenCalled();
+		expect(getActiveProjects()).toEqual(['ABC', 'XYZ']);
+	});
+
+	it('has no pending site selection without a stored one or with configured projects', () => {
+		initProjectScope(memento());
+		expect(hasPendingSiteSelection()).toBe(false);
+		settings.values.jiraProjectKey = 'DSS';
+		initProjectScope(memento({ 'robert.activeSiteProjects': ['ABC'] }));
+		expect(hasPendingSiteSelection()).toBe(false);
+	});
+
+	it('does not reuse the configured selection', () => {
+		initProjectScope(memento({ 'robert.activeProject': ['DSS'] }));
+		setSiteProjects([site[0], site[1]]);
+		expect(getProjectScopeState().active).toBeNull();
+	});
+
+	it('configured selection survives a trip through site mode', async () => {
+		settings.values.jiraProjectKey = 'DSS, ABC';
+		initProjectScope(memento());
+		await setActiveProjects(['DSS']);
+		settings.values.jiraProjectKey = '';
+		setSiteProjects(site);
+		expect(getProjectScopeState().active).toBeNull();
+		settings.values.jiraProjectKey = 'DSS, ABC';
+		expect(getActiveProjects()).toEqual(['DSS']);
+	});
+
+	it('ignores presentation in site mode', async () => {
+		const presentation = memento();
+		initProjectScope(memento());
+		initProjectPresentation(presentation);
+		setSiteProjects(site);
+		const state = await setProjectPresentation(['ABC'], { ABC: '#ff0000' });
+		expect(presentation.update).not.toHaveBeenCalled();
+		expect(state.customColors).toEqual({});
+	});
+
+	it('rally without projects', () => {
+		settings.values.provider = 'rally';
+		settings.values.rallyProjectName = '';
+		initProjectScope(memento());
+		const state = getProjectScopeState();
+		expect(state.source).toBe('configured');
+		expect(state.projects).toEqual([]);
+		expect(getSelectableProjects()).toEqual({ source: 'configured', projects: [] });
 	});
 });

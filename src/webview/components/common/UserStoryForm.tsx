@@ -156,7 +156,7 @@ const UserStoryForm: FC<UserStoryFormProps> = ({ userStory, selectedAdditionalTa
 	const [revisionsLoaded, setRevisionsLoaded] = useState(false);
 	const { attachments, error: attachmentsError } = useAttachments(userStory.objectId);
 	const timelineCardRef = useRef<HTMLElement | null>(null);
-	const timelineExpandedRef = useRef(false);
+	const timelineExpandedRef = useRef(true);
 
 	const getScheduleStateColor = getThemeScheduleStateColor;
 
@@ -250,7 +250,7 @@ const UserStoryForm: FC<UserStoryFormProps> = ({ userStory, selectedAdditionalTa
 		}
 	}, [userStory.objectId, loadRevisionsCount, loadRevisions]);
 
-	// Lazy-load the revision history the first time the Timeline card is expanded.
+	// The Timeline card starts expanded. Reload its history if the user opens it again after collapsing.
 	useEffect(() => {
 		const card = timelineCardRef.current;
 		if (!card) return;
@@ -795,7 +795,7 @@ const UserStoryForm: FC<UserStoryFormProps> = ({ userStory, selectedAdditionalTa
 					{additionalTabContent?.[selectedAdditionalTab] && selectedAdditionalTab !== 'revisions' && selectedAdditionalTab !== 'attachments' && <div style={{ marginTop: '20px' }}>{additionalTabContent[selectedAdditionalTab]}</div>}
 				</div>
 			</collapsible-card>
-			<collapsible-card ref={timelineCardRef} title="Timeline" default-collapsed style={{ margin: '20px 0' } as React.CSSProperties}>
+			<collapsible-card ref={timelineCardRef} title="Timeline" style={{ margin: '20px 0' } as React.CSSProperties}>
 				<RevisionTimeline revisions={revisions} loading={revisionsLoading} loaded={revisionsLoaded} totalCount={revisionsCount} creationDate={userStory.creationDate} currentState={userStory.scheduleState} currentBlocked={userStory.blocked} iterations={iterations} />
 			</collapsible-card>
 		</div>

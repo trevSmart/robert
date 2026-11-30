@@ -22,6 +22,7 @@ import './common/CollapsibleCard';
 import CollaborationSection from './sections/CollaborationSection';
 import HomeSection from './sections/HomeSection';
 import ProviderUnavailable from './ProviderUnavailable';
+import ProjectsLoading from './ProjectsLoading';
 import LibrarySection, { type Tutorial } from './sections/LibrarySection';
 import PortfolioSection, { type PortfolioViewType } from './sections/PortfolioSection';
 import type { UserStoryFilters } from './sections/portfolio/types';
@@ -43,10 +44,11 @@ import { calculateWIP, calculateBlockedItems, groupByState, aggregateDefectsBySe
 import { JiraLoadingIndicator } from './common/JiraLoadingIndicator';
 
 import SettingsDialog from './settings/SettingsDialog';
-import { CenteredContainer, Container, ContentArea, GlobalStyle, SmoothScrollContent, SmoothScrollWrapper, StickyNav, SpinnerContainer, Spinner, LoadingText, TabFadeWrapper } from './common/styled';
+import { CenteredContainer, Container, ContentArea, GlobalStyle, SmoothScrollContent, SmoothScrollWrapper, StickyNav, TabFadeWrapper } from './common/styled';
 import { getVsCodeApi } from '../utils/vscodeApi';
 import { setWebviewProvider, useProvider } from '../utils/providerState';
 import { connectionFromIterationsMessage, providerSectionBody, type ProviderConnectionState } from '../utils/providerConnectionView';
+import { applyProjectLoadMessage, projectsBeingLoaded, type ProjectLoadNotice } from '../utils/projectLoadNotice';
 import type { JiraTask, JiraDefect, JiraUser } from '../../types/jira';
 
 type SectionType = 'search' | 'home' | 'portfolio' | 'team' | 'library' | 'metrics' | 'collaboration' | 'test';
@@ -545,7 +547,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 
 	// Jira data pre-fetched by the extension (e.g. while the intro video plays) and
 	// injected into the initial HTML. When present, the UI can render immediately
-	// without showing the "Loading sprints..." spinner.
+	// without showing the project-data loading view.
 	const preloadedData = typeof window !== 'undefined' ? window.__robertPreloadedData : undefined;
 	const hasPreloadedData = Boolean(preloadedData && Array.isArray(preloadedData.iterations) && preloadedData.iterations.length > 0);
 
@@ -597,6 +599,8 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 		return readProjectScope(initialScope);
 	});
 	const projectScopeRef = useRef<ProjectScope>(projectScope);
+	// Set while a load tells us which projects it is retrieving. Null falls back to the scope already on screen.
+	const [projectLoad, setProjectLoad] = useState<ProjectLoadNotice | null>(null);
 
 	// Sprint-filtered User Stories state
 	const [sprintUserStories, setSprintUserStories] = useState<UserStory[]>([]);
@@ -1549,6 +1553,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 		setIterations([]);
 		setIterationsLoading(false);
 		setIterationsError(null);
+		setProjectLoad(null);
 		setProviderConnection({ status: 'pending' });
 		setSelectedIteration(null);
 
@@ -1746,8 +1751,18 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					}
 					break;
 				}
+				case 'projectDataLoading': {
+					setProjectLoad(current => applyProjectLoadMessage(current, message));
+					if (message.projectScope) {
+						const nextScope = readProjectScope(message.projectScope);
+						projectScopeRef.current = nextScope;
+						setProjectScope(nextScope);
+					}
+					break;
+				}
 				case 'iterationsLoaded':
 					setIterationsLoading(false);
+					setProjectLoad(null);
 					setProviderConnection({ status: 'ready' });
 					if (message.projectScope) {
 						const nextScope = readProjectScope(message.projectScope);
@@ -1809,6 +1824,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					break;
 				case 'iterationsError':
 					setIterationsLoading(false);
+					setProjectLoad(null);
 					setIterationsError(message.error || 'Error loading iterations');
 					setProviderConnection(connectionFromIterationsMessage(message));
 					// A restored sprint can no longer be resolved: show the sprint list (with the error).
@@ -2749,8 +2765,9 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	// Memoize SubTabsBar to prevent unnecessary re-renders
 	const portfolioSubTabsBar = useMemo(() => {
 		if (activeSection !== 'portfolio') return null;
-		// The landing replaces Portfolio, so the sprint / story / defect tabs would sit over an empty connection.
-		if (providerSectionBody('portfolio', { iterationCount: iterations.length, iterationsLoading, connection: providerConnection }) === 'unavailable') return null;
+		// The landing and the project-data view replace Portfolio, so its tabs would sit over either one.
+		const portfolioBody = providerSectionBody('portfolio', { iterationCount: iterations.length, iterationsLoading, connection: providerConnection });
+		if (portfolioBody === 'unavailable' || portfolioBody === 'loading') return null;
 
 		const subTabs = getPortfolioSubTabs();
 		const activeSubTabId = activeSubTabBySection['portfolio'] ?? subTabs[0]?.id ?? 'bySprints';
@@ -2772,13 +2789,9 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 
 	const renderProviderGate = (section: SectionType, content: React.ReactNode) => {
 		const body = providerSectionBody(section, { iterationCount: iterations.length, iterationsLoading, connection: providerConnection });
-		if (section === 'home' && body === 'loading') {
-			return (
-				<SpinnerContainer>
-					<Spinner />
-					<LoadingText>Loading sprints...</LoadingText>
-				</SpinnerContainer>
-			);
+		if (body === 'loading') {
+			const notice = projectLoad ?? { phase: 'data' as const, projects: projectsBeingLoaded(projectScope), listComplete: true, done: 0, total: 0 };
+			return <ProjectsLoading notice={notice} />;
 		}
 		if (body === 'unavailable' && providerConnection.status === 'unavailable') {
 			return <ProviderUnavailable configured={providerConnection.configured} provider={providerConnection.provider} connectionError={providerConnection.connectionError} logoUri={_rebusLogoUri} onOpenSettings={() => handleViewAction('settings')} onRetry={loadIterations} />;
@@ -3016,7 +3029,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					</SmoothScrollWrapper>
 				</CenteredContainer>
 
-				<JiraLoadingIndicator logoUri={isRallyProvider ? rallyLogoUri : jiraLogoUri} visible={jiraCallCount > 0} />
+				<JiraLoadingIndicator logoUri={isRallyProvider ? rallyLogoUri : jiraLogoUri} visible={jiraCallCount > 0 && providerSectionBody(activeSection, { iterationCount: iterations.length, iterationsLoading, connection: providerConnection }) !== 'loading'} />
 			</Container>
 		</FavoritesContext.Provider>
 	);

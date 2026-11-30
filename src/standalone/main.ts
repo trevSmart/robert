@@ -448,11 +448,10 @@ async function start(): Promise<void> {
 		output.dispose();
 	});
 
-	// Like extension activation: warm the cache up front unless the intro video
-	// (which prefetches while it plays) is going to be shown.
-	if (!config.getValue('robert.showWelcomeAnimation')) {
-		void credentialsReady.then(() => provider.prefetchJiraData('activation'));
-	}
+	// Warm the cache as soon as credentials are ready, including when the welcome
+	// animation is on: the fetch then overlaps the video, and the intro joins this
+	// prefetch instead of starting a second one.
+	void credentialsReady.then(() => provider.prefetchJiraData('activation'));
 	await createMainWindow();
 
 	// Only installed builds check on their own; when running from source, use the menu item.

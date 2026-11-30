@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { commitSelection, resolvedProjects, sameProjectSelection, triggerLabel } from './projectScopeSelection';
+import { PROJECT_SEARCH_THRESHOLD, commitSelection, filterProjects, resolvedProjects, sameProjectSelection, showProjectSearch, toggleDraftProject, triggerLabel } from './projectScopeSelection';
 import type { ProjectScope } from '../components/common/ProjectScopeSelector';
 
 const scope: ProjectScope = { projects: ['DSS', 'ABC', 'XYZ'], active: null };
@@ -31,5 +31,35 @@ describe('projectScopeSelection', () => {
 
 	it('names the only configured project instead of "All projects"', () => {
 		expect(triggerLabel({ projects: ['DSS'], active: null })).toEqual({ label: 'DSS', title: 'Project: DSS', markers: ['DSS'] });
+	});
+
+	it('filters projects by key or name, keeping the list order', () => {
+		expect(filterProjects(scope, 'ds')).toEqual(['DSS']);
+		expect(filterProjects({ ...scope, names: { ABC: 'Alpha team' } }, ' ALPHA ')).toEqual(['ABC']);
+		expect(filterProjects(scope, '  ')).toEqual(['DSS', 'ABC', 'XYZ']);
+	});
+
+	it('shows the search box only above the threshold', () => {
+		const make = (count: number): ProjectScope => ({ projects: Array.from({ length: count }, (_, i) => `P${i}`), active: null });
+		expect(showProjectSearch(make(PROJECT_SEARCH_THRESHOLD))).toBe(false);
+		expect(showProjectSearch(make(PROJECT_SEARCH_THRESHOLD + 1))).toBe(true);
+	});
+
+	it('toggles draft projects in configured mode', () => {
+		expect(toggleDraftProject(['DSS', 'ABC', 'XYZ'], 'ABC', scope)).toEqual(['DSS', 'XYZ']);
+		expect(toggleDraftProject(['ABC'], 'ABC', scope)).toEqual(['ABC']);
+		expect(toggleDraftProject(['XYZ'], 'DSS', scope)).toEqual(['DSS', 'XYZ']);
+	});
+
+	it('narrows to the clicked project in site mode when all are selected', () => {
+		const site: ProjectScope = { ...scope, source: 'site' };
+		expect(toggleDraftProject(['DSS', 'ABC', 'XYZ'], 'ABC', site)).toEqual(['ABC']);
+		expect(toggleDraftProject(['ABC'], 'DSS', site)).toEqual(['DSS', 'ABC']);
+	});
+
+	it('describes the trigger for all site projects', () => {
+		const projects = Array.from({ length: 300 }, (_, i) => `P${i}`);
+		const label = triggerLabel({ projects, active: null, source: 'site' });
+		expect(label).toEqual({ label: 'All projects', title: 'All projects on the Jira site (300)', markers: [] });
 	});
 });

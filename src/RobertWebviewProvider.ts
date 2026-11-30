@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
-import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, setProviderBroadcaster, validateConfiguration } from './libs/provider';
-import { getProjectScopeState, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
+import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, loadSiteProjectsIfNeeded, setProviderBroadcaster, validateConfiguration } from './libs/provider';
+import { getProjectScopeState, hasPendingSiteSelection, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
 import { initProjectColors } from './libs/provider/projectColors';
 import { initProjectPresentation } from './libs/provider/projectPresentation';
 import { SettingsManager } from './SettingsManager';
@@ -60,7 +60,11 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 
 	// Resolves when the in-flight prefetch finishes (success or failure), so the
 	// main view can briefly wait for warm preloaded data before rendering.
+	// Stays set after it settles; `_prefetchRunning` is what a later call joins on.
 	private _prefetchInFlight?: Promise<void>;
+	private _prefetchRunning = false;
+	// A reload starts a new generation so a prefetch it replaced cannot publish stale data.
+	private _prefetchGeneration = 0;
 
 	constructor(
 		private readonly _extensionUri: vscode.Uri,
@@ -310,12 +314,22 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 	}
 
 	/**
-	 * Prefetch Jira data to warm the cache when the extension activates.
+	 * Prefetch provider data so the main UI can render from cache.
+	 * Activation and the welcome animation share one fetch: a call made while one
+	 * is running joins it, so the animation does not start the query again.
+	 * `reload` always starts over, because the caches were just cleared.
 	 */
-	public async prefetchJiraData(trigger: string = 'activation'): Promise<void> {
+	public prefetchJiraData(trigger: string = 'activation'): Promise<void> {
+		if (trigger !== 'reload' && this._prefetchRunning && this._prefetchInFlight) {
+			this._errorHandler.logDebug(`Joining in-flight provider prefetch (${trigger})`, 'RobertWebviewProvider.prefetchJiraData');
+			return this._prefetchInFlight;
+		}
+
 		// Drop data preloaded by an earlier prefetch: it may belong to another
 		// provider or configuration, and this run might skip without replacing it.
 		this._preloadedData = undefined;
+		this._prefetchRunning = true;
+		const generation = ++this._prefetchGeneration;
 		const run = this._errorHandler.executeWithErrorHandling(async () => {
 			// API credentials are loaded asynchronously from the OS keychain.
 			await CredentialStore.getInstance().whenReady();
@@ -339,8 +353,18 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 			// so the result can be injected directly into the initial HTML.
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES')]);
+			// A stored site selection only applies once the site list is loaded (stale keys pruned), so
+			// then the sprints wait for the list; otherwise both load together.
+			const siteFirst = hasPendingSiteSelection();
+			if (siteFirst) {
+				this._errorHandler.logInfo('Loading the Jira site projects before the sprints, to apply the stored site selection', 'RobertWebviewProvider.prefetchJiraData');
+			}
+			const siteList = loadSiteProjectsIfNeeded();
+			const [projectsResult, iterationsResult, userResult, holidays] = await Promise.all([getProjects(), siteFirst ? siteList.then(() => getIterations()) : getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), siteList]);
 
+			if (generation !== this._prefetchGeneration) {
+				return;
+			}
 			if (iterationsResult?.iterations) {
 				this._preloadedData = {
 					iterations: iterationsResult.iterations,
@@ -357,8 +381,15 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 			this._errorHandler.logDebug(`Prefetch completed: ${projectsResult?.count ?? 0} projects, ${iterationsResult?.count ?? 0} iterations`, 'RobertWebviewProvider.prefetchJiraData');
 		}, 'RobertWebviewProvider.prefetchJiraData');
 
-		this._prefetchInFlight = run.then(() => undefined);
-		await this._prefetchInFlight;
+		const tracked = run
+			.then(() => undefined)
+			.finally(() => {
+				if (this._prefetchInFlight === tracked) {
+					this._prefetchRunning = false;
+				}
+			});
+		this._prefetchInFlight = tracked;
+		return tracked;
 	}
 
 	// WebviewView implementation (for activity bar)
@@ -406,10 +437,11 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 	 * message listener and dev-mode init.
 	 */
 	private async _renderMainView(webviewView: vscode.WebviewView): Promise<void> {
-		// If a prefetch is still in flight (e.g. the video ended before it
-		// finished), give it a brief window to complete so we can inject preloaded
-		// data and skip the loading spinner. Cap the wait so a slow/stuck prefetch
-		// never blocks the UI — it just falls back to the normal load path.
+		// If a prefetch is still in flight (the video ended before it finished), give
+		// it a brief window to complete so we can inject preloaded data and skip the
+		// loading view. Cap the wait so a slow fetch never holds the last video frame:
+		// the view then loads on its own and joins the same in-flight requests, so the
+		// time already spent during the animation is not queried twice.
 		if (this._prefetchInFlight && !this._preloadedData) {
 			await new Promise<void>(resolve => {
 				const handle = setTimeout(resolve, 1500);
@@ -445,13 +477,11 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 	 */
 	private async _showIntroVideoInView(webviewView: vscode.WebviewView): Promise<void> {
 		this._viewUiReady = false;
-		webviewView.webview.html = await this._getHtmlForLoading(webviewView.webview);
-
-		// Warm the Jira cache while the video plays so the main UI can render with
-		// data already in hand instead of showing its loading spinner afterwards.
-		// Fire-and-forget: prefetchJiraData handles its own errors/validation and
-		// writes to the shared TTL cache, so loadIterations finds it ready.
+		// Start (or join) the data fetch before the video HTML is built, so it
+		// overlaps both the video load and its playback. When the video ends, the
+		// main view uses whatever this prefetch has already retrieved.
 		void this.prefetchJiraData('intro-video');
+		webviewView.webview.html = await this._getHtmlForLoading(webviewView.webview);
 
 		let switched = false;
 		const switchToMain = async (reason: string) => {
@@ -840,6 +870,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 						return;
 					}
 					if (message.command === 'getProjectScope') {
+						await loadSiteProjectsIfNeeded();
 						await webview.postMessage({ command: 'projectScopeChanged', ...getProjectScopeState() });
 						return;
 					}

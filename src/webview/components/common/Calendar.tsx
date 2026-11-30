@@ -1635,7 +1635,8 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 						justifyContent: 'flex-end',
 						alignItems: 'flex-start',
 						// Several projects: one column per project group, side by side, wrapping when narrow.
-						gap: '16px 36px'
+						// Columns are only as wide as their content, with a short gap, so a third group still fits.
+						gap: '16px 8px'
 					}}
 				>
 					{legendGroups.map(group => (
@@ -1643,13 +1644,14 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 							key={group.key || 'no-project'}
 							style={{
 								display: 'grid',
-								gridTemplateColumns: `minmax(0, 1fr) ${legendBarWidth}px`,
+								// Groups size to their content but may shrink below it in a narrow view, so long sprint names ellipsize instead of overflowing.
+								gridTemplateColumns: `${showLegendGroups ? 'minmax(0, max-content)' : 'minmax(0, 1fr)'} ${legendBarWidth}px`,
 								columnGap: '10px',
 								rowGap: '9px', // increased spacing between legend rows by 1px
 								alignItems: 'center',
 								fontSize: '12px',
 								color: themeColors.descriptionForeground,
-								...(showLegendGroups ? { flex: '0 1 240px', minWidth: '180px' } : { width: '100%' })
+								...(showLegendGroups ? { flex: '0 1 auto', minWidth: 0, maxWidth: '100%' } : { width: '100%' })
 							}}
 						>
 							{showLegendGroups && (

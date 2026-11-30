@@ -16,6 +16,9 @@ import { validateJiraConfiguration } from '../jira/utils';
 import { ensureJiraMetadata } from '../jira/jiraMetadata';
 import { validateRallyConfiguration } from '../rally/utils';
 import { SettingsManager } from '../../SettingsManager';
+import { ErrorHandler } from '../../ErrorHandler';
+import { getConfiguredProjects, reconcileSiteSelection } from './projectScope';
+import { getSiteProjects, type SiteProject } from './siteProjects';
 import { jiraData, jiraDataMeta, rallyData, rallyDataMeta } from '../../extension.js';
 
 export type ProviderId = 'jira' | 'rally';
@@ -70,6 +73,30 @@ export const fetchImageAsBase64 = route(jira.fetchJiraImageAsBase64, rally.fetch
 export const updateUserStoryEstimatedHours = route(jira.updateUserStoryEstimatedHours, rally.updateUserStoryEstimatedHours);
 // Validation must not trigger metadata requests (credentials may be missing).
 export const validateConfiguration: typeof validateJiraConfiguration = (...args) => (isRally() ? validateRallyConfiguration(...args) : validateJiraConfiguration(...args));
+
+/**
+ * Jira without a configured project key: loads the site's projects once so the selector can list
+ * them, then prunes the stored site selection against that list. A failure is logged and ignored:
+ * it must never break the data load.
+ */
+export async function loadSiteProjectsIfNeeded(onPage?: (projects: SiteProject[], total: number) => void): Promise<void> {
+	if (isRally() || getConfiguredProjects().length > 0 || getSiteProjects() !== null) {
+		return;
+	}
+	try {
+		await jira.getSiteProjectList(onPage);
+	} catch (error) {
+		// The site selection keeps counting as all (see projectScope.selectionFor).
+		ErrorHandler.getInstance().logWarning(`Could not load the Jira site projects: ${error instanceof Error ? error.message : String(error)}`, 'provider.loadSiteProjectsIfNeeded');
+		return;
+	}
+	// Drop stored keys the site no longer has, so they are never queried.
+	try {
+		await reconcileSiteSelection();
+	} catch (error) {
+		ErrorHandler.getInstance().logWarning(`Could not save the pruned site project selection: ${error instanceof Error ? error.message : String(error)}`, 'provider.loadSiteProjectsIfNeeded');
+	}
+}
 
 /** Rally-only: test cases linked to a user story. Jira has no test cases. */
 export async function getUserStoryTests(userStoryId: string) {

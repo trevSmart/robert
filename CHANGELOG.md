@@ -1,3 +1,12 @@
+## 0.7.27
+
+### Projects
+* With Jira and an empty `robert.jiraProjectKey`, the project selector in the navigation bar lists every project of the Jira site (up to 1000), not only the configured ones. Pick any combination to narrow sprints, user stories, defects, calendar, team, metrics and search; **All projects** keeps showing the whole site
+* With more than 8 projects the selector gets a search field that filters by key or name, and each project shows its name next to the key
+* The selection made over the site projects is saved apart from the one made over configured projects: clearing the setting starts at **All projects**, and the earlier selection comes back when projects are configured again
+* Site projects get a colour derived from their key. **Choose projects...** (replacing **Customize...** in this mode) opens **Settings › Provider** on the project setting
+* Rally is unchanged: the project name is still required
+
 ## 0.7.26
 
 ### Projects

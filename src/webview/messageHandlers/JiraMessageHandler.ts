@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
-import { getProjectScopeState } from '../../libs/provider/projectScope';
+import { getConfiguredProjects, getProjectScopeState, hasPendingSiteSelection } from '../../libs/provider/projectScope';
+import { getSiteProjects } from '../../libs/provider/siteProjects';
 import { providerUnavailableNotice, type ProviderCredentialSnapshot } from '../../libs/provider/providerConnection';
 import { getJiraSettings } from '../../libs/jira/jiraClient';
+import { currentIterationLoadProgress, subscribeIterationLoadProgress } from '../../libs/jira/iterationLoadProgress';
 import { ErrorHandler } from '../../ErrorHandler';
 import {
 	getProjects,
@@ -19,14 +21,17 @@ import {
 	getUserStoryTests,
 	getProviderLabel,
 	getActiveProvider,
+	isRally,
 	updateUserStoryEstimatedHours,
-	validateConfiguration
+	validateConfiguration,
+	loadSiteProjectsIfNeeded
 } from '../../libs/provider';
 import { HolidayService } from '../../libs/holidayService';
 import { SettingsManager } from '../../SettingsManager';
 import { isTestTabEnabled } from '../../utils/devMode';
 import { ttlFor } from '../../libs/cache/ttlConfig';
 import { mailtoUri } from '../../utils/mailto';
+import { projectsBeingLoaded, type ProjectLoadPhase } from '../utils/projectLoadNotice';
 
 /** True when a service error comes from missing/invalid provider configuration. */
 function isConfigurationError(message: string): boolean {
@@ -178,6 +183,33 @@ export class JiraMessageHandler {
 		};
 	}
 
+	/**
+	 * Tell the webview which projects are being retrieved, and how far that retrieval has got.
+	 * A tick can omit the project list; a page can omit the bar. The selector scope is included
+	 * only once the site list is final, so a partial page never becomes the saved selection.
+	 */
+	private postProjectDataLoading(
+		webview: vscode.Webview,
+		update: {
+			phase: ProjectLoadPhase;
+			projects?: ReturnType<typeof projectsBeingLoaded>;
+			listComplete?: boolean;
+			done?: number;
+			total?: number;
+			includeScope?: boolean;
+		}
+	): void {
+		webview.postMessage({
+			command: 'projectDataLoading',
+			phase: update.phase,
+			...(update.projects ? { projects: update.projects } : {}),
+			...(update.listComplete !== undefined ? { listComplete: update.listComplete } : {}),
+			...(update.done !== undefined ? { done: update.done } : {}),
+			...(update.total !== undefined ? { total: update.total } : {}),
+			...(update.includeScope ? { projectScope: getProjectScopeState() } : {})
+		});
+	}
+
 	/** The initial view cannot load: tell the webview, and include the cause only when a provider is configured. */
 	private postProviderUnavailable(webview: vscode.Webview, errors: string[]): void {
 		const notice = providerUnavailableNotice(this.credentialSnapshot(), errors);
@@ -201,9 +233,60 @@ export class JiraMessageHandler {
 				return;
 			}
 
+			const scanningSite = !isRally() && getConfiguredProjects().length === 0 && getSiteProjects() === null;
+			let siteOpen = scanningSite;
+			if (scanningSite) {
+				this.postProjectDataLoading(webview, { phase: 'site', projects: [], listComplete: false, done: 0, total: 0 });
+			} else {
+				this.postProjectDataLoading(webview, { phase: 'data', projects: projectsBeingLoaded(getProjectScopeState()), listComplete: true, done: 0, total: 0, includeScope: true });
+			}
+
+			// Sprint pages and the site list run together. While the site list is still paging,
+			// its own count owns the bar; issue progress takes over once that list is stored.
+			const stopProgress = subscribeIterationLoadProgress(progress => {
+				if (siteOpen) return;
+				this.postProjectDataLoading(webview, { phase: 'data', done: progress.loaded, total: progress.total });
+			});
+			// Leaves the site step: the list is stored, or it could not be (the selection then counts as all).
+			const openDataStep = () => {
+				if (!siteOpen) return;
+				siteOpen = false;
+				// No sprint report yet (the sprints wait for the list, or are done): reset the bar, so the
+				// site step's project count is not read as issue progress.
+				const progress = currentIterationLoadProgress();
+				this.postProjectDataLoading(webview, {
+					phase: 'data',
+					projects: projectsBeingLoaded(getProjectScopeState()),
+					listComplete: true,
+					includeScope: true,
+					done: progress?.loaded ?? 0,
+					total: progress?.total ?? 0
+				});
+			};
+
+			// A stored site selection only applies once the site list is known (stale keys are pruned
+			// then), so in that case the sprints wait for the list; otherwise both load together.
+			const siteFirst = hasPendingSiteSelection();
+			if (siteFirst) {
+				this.errorHandler.logInfo('Loading the Jira site projects before the sprints, to apply the stored site selection', 'JiraMessageHandler');
+			}
+			const siteList = loadSiteProjectsIfNeeded((found, total) => {
+				if (getSiteProjects() !== null) {
+					openDataStep();
+					return;
+				}
+				this.postProjectDataLoading(webview, {
+					phase: 'site',
+					projects: found.map(project => ({ key: project.key, name: project.name })),
+					listComplete: false,
+					done: found.length,
+					total
+				});
+			}).then(openDataStep);
+
 			const holidayService = HolidayService.getInstance();
 			const currentYear = new Date().getFullYear();
-			const [iterationsResult, userResult, holidays] = await Promise.all([getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES')]);
+			const [iterationsResult, userResult, holidays] = await Promise.all([siteFirst ? siteList.then(() => getIterations()) : getIterations(), getCurrentUser(), holidayService.getHolidays(currentYear, 'ES'), siteList]).finally(() => stopProgress());
 
 			if (iterationsResult?.iterations) {
 				const collaborationEnabled = SettingsManager.getInstance().getSetting('collaborationEnabled');

@@ -7,14 +7,22 @@
 * The selector uses the free space in the navigation bar, up to 640px, so more of a long name stays readable. Below 180px of free space it stays compact and the tabs overflow as before
 * Changing the selection reloads the data and stays on the current view. It does not open the current sprint again, and a user story or defect detail returns to its list
 * A saved subset is applied only to the projects still configured for the active provider. Removing a project, or switching between Jira and Rally, does not keep querying the previous names; switching back restores the subset
+* Each configured project gets a colour of its own, which it keeps across sessions. A rounded-square marker in that colour goes with every mention of the project: the selector and its options, and the project chip in tables, detail headers, search results, Recently Viewed and Favorites
 * **Customize...** in the selector reorders the projects and sets a colour for each one. The order and the colours are kept per provider; the order does not change which data is cached
 * The connection check verifies every configured project and names the ones that are missing
-* Project column in the sprint and defect lists, and project badge on the defect detail
+* Project column in the user story, sprint and defect lists, shown as project chips (one per project when a sprint is shared), and project badge on the defect detail
+* All User Stories no longer has a Project filter of its own, which could contradict the selector: the selector scopes the list, and the list keeps the Sprint filter
+* With several projects in view, the options of the sprint selectors (Team, Sprint Readiness, User Stories filter) carry the marker of their sprint's project
+* The calendar legend groups the month's sprints by project, under each project's chip, with the groups side by side (wrapping in narrow views)
 * With several projects in view, the project comes first: it is the first column of the user story, defect and sprint tables, and its chip goes before the item id in favorites, recently viewed, search and detail headers
 * With a single project in view (one configured, or one picked in the selector) the project is not repeated on every row: tables drop the Project column and lists drop the project chip. A record of another project (e.g. a favorite saved with another selection) still shows it
 * Sprint bars on the Home calendar start with a marker in their project's colour, with a soft white ring so it stands out on any bar (one per project when a sprint is shared), on their first day and on each week they continue into. Not shown with a single project in view
 * **Customize...** links to **Settings › Provider**, where projects are added or removed, and focuses the project setting
 * User stories and defects opened by id (favorites, recently viewed, search) load from any configured project, whatever the selector shows
+
+### Team
+* Three layouts for the Team view, chosen with an icon toggle next to the sprint selector: a compact grid, detailed cards (username and email, % complete with done / total hours and stories in the sprint, and the member's hours over the last sprints) and a list with one row per member. The view opens on the compact grid; the layout is kept while opening a member's detail and coming back
+* The sprint selector offers every active sprint as "(current)", so the current sprints of other projects can be picked. Past sprints are told apart by id, so a sprint with the same name in another project is no longer dropped
 
 ### Attachments
 * Show the files attached to a user story (new **Attachments** tab in Related Records, with its count) and to a defect (new **Attachments** card), for both Jira and Rally
@@ -28,8 +36,11 @@
 * The **Fields** section is also available with Rally: every field of the user story or defect that has a value and that the workspace does not hide, with the names from the Rally field definitions, in **Custom** and **Standard** tabs (Rally does not expose its detail page layout). Collections other than tags show their number of items
 
 ### UI
-* Add a "More actions" menu (⋮) at the right end of the main tab bar with **Settings**, **Open as Editor** (sidebar view only) and **Reload**. The view's title bar menu is not available in an editor tab or in the standalone app, so the settings dialog could not be opened from there. The menu stays pinned to the right, apart from the "…" menu of tabs that do not fit
-* Rename **Open in Editor** to **Open as Editor** (`robert.openInEditor`, also in the view title bar)
+* Add a "More actions" menu (⋮) at the right end of the main tab bar with **Settings**, **Open as Editor** (sidebar view only) and **Reload**. It replaces the view's title bar menu, which an editor tab and the standalone app do not have. The menu stays pinned to the right, apart from the "…" menu of tabs that do not fit
+* Rename **Open in Editor** to **Open as Editor** (`robert.openInEditor`)
+* When Robert cannot reach Jira or Rally on start, a landing page shows **Open settings** and **Try again**, with the connection error when a provider is already configured, instead of an empty calendar
+* New colour code for work item types (user story emerald, defect rose, task sky, test case violet, sprint amber), with a deeper tone in light themes. Type badges tint their icon and label, the search type filter shows each type's icon in its colour, and the active Portfolio sub-tab (Sprints, User Stories, Defects) is underlined in its type's colour
+* The loading indicator has a subtle outline so it stands out from the content behind it
 * Show Robert's logo on its editor tab (light and dark variants) instead of the generic file icon
 * Blur the backdrop of the settings, project customize and calendar event dialogs, and center those dialogs vertically
 * Make the settings dialog taller, leave more space between the **Save to** control and the section tabs, and remove the vertical scrollbar from that tab row
@@ -39,12 +50,13 @@
 * One Robert logo everywhere: the dark tile of the marketplace now also shows on the landing page, the logo screen and **About**, replacing the light circular logo
 
 ### Settings
-* Add Robert's own settings dialog, shared by the extension and the standalone app (`robert.openSettings`, the gear in the view title bar, `Cmd/Ctrl+,` in the app). It replaces the standalone app's separate Settings window
+* Add Robert's own settings dialog, shared by the extension and the standalone app (`robert.openSettings`, **Settings** in the ⋮ menu, `Cmd/Ctrl+,` in the app). It replaces the standalone app's separate Settings window
 * In VS Code, choose whether to save to the **Workspace** (default when a folder is open) or **User** settings, like VS Code's Settings editor; values still go to the usual `settings.json` files, and the dialog links to VS Code Settings
-* Each setting is saved on its own (checkboxes and selects at once, text on blur / Enter), and the dialog follows changes made elsewhere without overwriting them
+* Changes stay in the dialog until **Save**, which writes only the modified settings (in both scopes) and then the credentials, so a token goes to the connection the dialog shows. **Cancel** discards them, and closing the dialog with unsaved changes (Esc, ×, click outside) asks first. A setting changed outside the dialog while you edit it is flagged; saving keeps your change
+* The dialog follows Robert's design system: each group is a card, every row shows the setting's name and description with its control on the right (below it in narrow views), and the section tabs look like the navigation sub-tabs
 * Every setting, including `robert.debugMode` and `robert.showWelcomeAnimation`, can be saved in User or Workspace settings. Settings that can only be saved in User settings would show read-only in Workspace, with **Edit in User**
 * Changing the provider, its connection or its API token reloads the data (debounced), in both versions
-* The Jira project keys and Rally project names are edited as a list of chips in the project colours instead of comma-separated text: type a project and press Enter or a comma to add it (pasting "DSS, ABC" adds both; Jira keys are upper-cased), × or Backspace removes one. Each change is saved at once; `settings.json` keeps the comma-separated value
+* The Jira project keys and Rally project names are edited as a list of chips in the project colours instead of comma-separated text: type a project and press Enter or a comma to add it (pasting "DSS, ABC" adds both; Jira keys are upper-cased), × or Backspace removes one. `settings.json` keeps the comma-separated value
 
 ### Security
 * Store the Jira API token and the Rally API key in the OS keychain instead of settings: VS Code `SecretStorage` in the extension, `<userData>/secrets.json` encrypted with `safeStorage` in the app. Credentials are kept per connection (Jira site + email, Rally instance), so workspaces using the same connection share them and they never reach a repository
@@ -53,6 +65,16 @@
 * The settings dialog never receives credential values, only whether one is stored
 * Team member emails and the **About** links open through the extension host, which validates them, instead of links built from data received by the webview (code scanning alerts)
 * Markup in revision descriptions is stripped until no tag is left
+
+### Fixes
+* Recently Viewed and Favorites are kept per workspace instead of being shared by every workspace. On first use, a workspace takes the items saved by older versions that belong to its configured project
+
+### Development
+* Browser preview of the webview with a simulated host and sample data (three projects, sprints relative to today), settings dialog included: `npx vite` opens it, `?theme=light|dark` picks the theme. It is not part of the extension or the standalone builds
+* Remove unused images, obsolete design documents and the unused `vscrui` dependency
+
+### Dependencies
+* Routine Dependabot updates, including Electron 45.5, Vite 8.4, styled-components 6.7 and DOMPurify 3.5
 
 ## 0.6.9
 

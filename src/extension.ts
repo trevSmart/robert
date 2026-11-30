@@ -2,12 +2,13 @@ import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
 import { RobertWebviewProvider } from './RobertWebviewProvider';
 import { SettingsManager } from './SettingsManager';
-import type { JiraData, Iteration } from './types/jira';
+import type { JiraData } from './types/jira';
 import type { RallyData } from './types/rally';
 import { OutputChannelManager } from './utils/OutputChannelManager';
 import { clearAllProviderCaches, getActiveProvider, getProviderLabel } from './libs/provider';
 import type { CacheEntity } from './libs/cache/ttlConfig';
 import { detectDebugMode, getTestTabEnabledReason, initDevMode, isTestTabEnabled } from './utils/devMode';
+import { pickStatusBarSprint } from './utils/statusBarSprint';
 import { WebviewMessageDispatcher } from './webview/messageHandlers/WebviewMessageDispatcher';
 import { CredentialStore } from './settings/CredentialStore';
 import { migrateLegacyCredentials } from './settings/legacyCredentialMigration';
@@ -411,28 +412,14 @@ function getStatusBarIdleContent(): { text: string; daysLeft: number | null } {
 			return { text: STATUS_BAR_NO_SPRINT_TEXT, daysLeft: null };
 		}
 		const iterations = activeData().iterations ?? [];
-		const today = new Date();
-		today.setHours(0, 0, 0, 0);
-
-		const activeIterations = iterations.filter((it: Iteration) => {
-			const startDate = it.startDate ? new Date(it.startDate) : null;
-			const endDate = it.endDate ? new Date(it.endDate) : null;
-			if (startDate) startDate.setHours(0, 0, 0, 0);
-			if (endDate) endDate.setHours(0, 0, 0, 0);
-			if (startDate && endDate) {
-				return today >= startDate && today <= endDate;
-			}
-			if (startDate && !endDate) return today >= startDate;
-			if (!startDate && endDate) return today <= endDate;
-			return false;
-		});
-
-		const currentSprint = activeIterations.length === 0 ? undefined : activeIterations.length === 1 ? activeIterations[0] : (activeIterations.find((it: Iteration) => it.name.toLowerCase().includes('sprint')) ?? activeIterations[0]);
+		const currentSprint = pickStatusBarSprint(iterations);
 
 		if (!currentSprint || !currentSprint.endDate) {
 			return { text: STATUS_BAR_NO_SPRINT_TEXT, daysLeft: null };
 		}
 
+		const today = new Date();
+		today.setHours(0, 0, 0, 0);
 		const endDate = new Date(currentSprint.endDate);
 		endDate.setHours(0, 0, 0, 0);
 		const daysLeft = Math.ceil((endDate.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));

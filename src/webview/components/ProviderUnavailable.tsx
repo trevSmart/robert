@@ -52,6 +52,23 @@ const Body = styled.p`
 	color: var(--vscode-descriptionForeground);
 `;
 
+const InlineLink = styled.button`
+	border: none;
+	background: transparent;
+	padding: 0;
+	font-family: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+	&:focus-visible {
+		outline: 1px solid var(--vscode-focusBorder);
+		outline-offset: 1px;
+	}
+`;
+
 const Actions = styled.div`
 	display: flex;
 	flex-wrap: wrap;
@@ -84,7 +101,7 @@ const ErrorCard = styled.div<{ $light: boolean }>`
 	margin-top: 22px;
 	padding: 12px 14px;
 	text-align: left;
-	border: 1px solid var(--vscode-panel-border);
+	border: 1px solid var(--vscode-inputValidation-errorBorder);
 	border-radius: 6px;
 	background: ${p => (p.$light ? 'rgba(0, 0, 0, 0.01)' : 'rgba(0, 0, 0, 0.1)')};
 `;
@@ -126,12 +143,26 @@ const ProviderUnavailable: FC<ProviderUnavailableProps> = ({ configured, provide
 				{ label: 'Try again', onClick: onRetry, secondary: true }
 			];
 
+	const providerSettings = (
+		<InlineLink type="button" onClick={onOpenSettings}>
+			Settings › Provider
+		</InlineLink>
+	);
+
 	return (
 		<Stage aria-labelledby="provider-unavailable-title">
 			<Column>
 				{logo && <Logo src={logo} alt="" />}
 				<Title id="provider-unavailable-title">No provider connected</Title>
-				<Body>{configured ? `${providerName} is configured, but Robert could not connect.` : 'Connect Jira or Rally in Settings. Sprints, work items, and the team load from that connection.'}</Body>
+				<Body>
+					{configured ? (
+						<>
+							{providerName} is configured, but Robert could not connect. Review the connection in {providerSettings}.
+						</>
+					) : (
+						<>Connect Jira or Rally in {providerSettings}. Sprints, work items, and the team load from that connection.</>
+					)}
+				</Body>
 				<Actions>
 					{actions.map(action => (
 						<Button key={action.label} type="button" $secondary={action.secondary} onClick={action.onClick}>

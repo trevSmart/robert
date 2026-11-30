@@ -2794,7 +2794,16 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 			return <ProjectsLoading notice={notice} />;
 		}
 		if (body === 'unavailable' && providerConnection.status === 'unavailable') {
-			return <ProviderUnavailable configured={providerConnection.configured} provider={providerConnection.provider} connectionError={providerConnection.connectionError} logoUri={_rebusLogoUri} onOpenSettings={() => handleViewAction('settings')} onRetry={loadIterations} />;
+			return (
+				<ProviderUnavailable
+					configured={providerConnection.configured}
+					provider={providerConnection.provider}
+					connectionError={providerConnection.connectionError}
+					logoUri={_rebusLogoUri}
+					onOpenSettings={() => window.postMessage({ command: 'showSettings', section: 'provider' }, '*')}
+					onRetry={loadIterations}
+				/>
+			);
 		}
 		return content;
 	};

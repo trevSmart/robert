@@ -1,7 +1,9 @@
 import React from 'react';
 import { useProvider } from '../../utils/providerState';
-import { themeColors } from '../../utils/themeColors';
+import { getEntityTypeColors, themeColors } from '../../utils/themeColors';
+import type { JiraEntityType } from '../../../types/jira';
 import Select from './Select';
+import { AllTypesIcon, DefectTypeIcon, TaskTypeIcon, TestCaseTypeIcon, UserStoryTypeIcon, type EntityTypeIconProps } from './icons/EntityTypeIcons';
 
 // Search icon component
 const SearchIcon = () => (
@@ -34,6 +36,25 @@ const typeLabels: Record<SearchType, string> = {
 };
 
 const typeOptions: SearchType[] = ['all', 'user-stories', 'defects', 'tasks', 'test-cases'];
+
+/** Icon and work item type of each option: the same icon and colour as the type badges of the results. */
+const typeIcons: Record<SearchType, { Icon: React.FC<EntityTypeIconProps>; entityType?: JiraEntityType }> = {
+	all: { Icon: AllTypesIcon },
+	'user-stories': { Icon: UserStoryTypeIcon, entityType: 'userstory' },
+	defects: { Icon: DefectTypeIcon, entityType: 'defect' },
+	tasks: { Icon: TaskTypeIcon, entityType: 'task' },
+	'test-cases': { Icon: TestCaseTypeIcon, entityType: 'testcase' }
+};
+
+function TypeOptionIcon({ type }: { type: SearchType }) {
+	const { Icon, entityType } = typeIcons[type];
+	const color = entityType ? getEntityTypeColors(entityType).foreground : themeColors.descriptionForeground;
+	return (
+		<span aria-hidden style={{ display: 'inline-flex', color }}>
+			<Icon size={14} />
+		</span>
+	);
+}
 
 const SearchWithTypeFilter: React.FC<SearchWithTypeFilterProps> = ({ placeholder = 'Search...', value, onChange, selectedType, onTypeChange, onSearchClick, onClear, onEscapeWhenEmpty, disableButton = false, inputRef }) => {
 	const { isRally } = useProvider();
@@ -76,7 +97,7 @@ const SearchWithTypeFilter: React.FC<SearchWithTypeFilterProps> = ({ placeholder
 						borderRight: `1px solid ${themeColors.inputBorder}`
 					}}
 				>
-					<Select variant="inline" ariaLabel="Search type" value={selectedType} options={visibleTypeOptions.map(type => ({ value: type, label: typeLabels[type] }))} onChange={onTypeChange} />
+					<Select variant="inline" ariaLabel="Search type" value={selectedType} options={visibleTypeOptions.map(type => ({ value: type, label: typeLabels[type], leading: <TypeOptionIcon type={type} /> }))} onChange={onTypeChange} />
 				</div>
 
 				{/* Search input */}

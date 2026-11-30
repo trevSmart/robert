@@ -48,11 +48,11 @@ const EntityTypeBadge: FC<EntityTypeBadgeProps> = ({ type, display = 'full', com
 			title={iconOnly ? label : undefined}
 			style={{
 				fontSize: '11.5px',
-				fontWeight: 300,
+				fontWeight: 400,
 				padding: iconOnly ? (compact ? '1px' : '5px') : '5px 6px',
 				borderRadius: compact ? '5px' : '8px',
 				backgroundColor: colors.background,
-				color: 'var(--vscode-descriptionForeground)',
+				color: colors.foreground,
 				border: `1px solid ${colors.border}`,
 				display: 'inline-flex',
 				alignItems: 'center',

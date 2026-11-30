@@ -11,7 +11,7 @@ import { parseProjectList } from '../../utils/projectList';
  * The setting stays a comma-separated string, so `settings.json`, the environment variables and
  * the host read it as before; here each project is a chip in its project colour. Type a project
  * and press Enter or a comma to add it (a pasted "DSS, ABC" adds both), click × or press Backspace
- * in the empty input to remove one. Every change is saved at once.
+ * in the empty input to remove one. Changes go to the settings dialog, which writes them on Save.
  *
  * With no value in the selected scope the inherited list (User settings, environment variable)
  * shows muted; the first change copies it into this scope, the way the text field started from it.
@@ -19,7 +19,7 @@ import { parseProjectList } from '../../utils/projectList';
 
 interface ProjectListInputProps {
 	id: string;
-	/** Value stored in the selected scope; undefined when the scope has none. */
+	/** Value of the selected scope (unsaved change included); undefined when the scope has none. */
 	value: unknown;
 	/** Value in effect when the scope has none, and where it comes from. */
 	inherited: { value: unknown; source: string };
@@ -138,20 +138,13 @@ function CloseIcon() {
 export default function ProjectListInput({ id, value, inherited, uppercase = false, readOnly = false, label, onChange }: ProjectListInputProps) {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const [text, setText] = useState('');
-	// Shown at once after a change, until the host's fresh state brings another stored value.
-	const valueKey = JSON.stringify(value ?? null);
-	const [pending, setPending] = useState<{ list: string[]; base: string } | null>(null);
-	const optimistic = pending && pending.base === valueKey ? pending.list : null;
 
 	const ownValue = value !== undefined && value !== null;
 	const inheritedList = parseProjectList(inherited.value);
-	const projects = optimistic ?? (ownValue ? parseProjectList(value) : inheritedList);
-	const showingInherited = optimistic === null && !ownValue && inheritedList.length > 0;
+	const projects = ownValue ? parseProjectList(value) : inheritedList;
+	const showingInherited = !ownValue && inheritedList.length > 0;
 
-	const save = (next: string[]) => {
-		setPending({ list: next, base: valueKey });
-		onChange(next.length ? next.join(', ') : null);
-	};
+	const save = (next: string[]) => onChange(next.length ? next.join(', ') : null);
 
 	const add = (raw: string) => {
 		const typed = parseProjectList(uppercase ? raw.toUpperCase() : raw);

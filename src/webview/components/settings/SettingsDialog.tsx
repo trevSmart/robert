@@ -8,18 +8,21 @@ import Select from '../common/Select';
 import SegmentedControl from '../common/SegmentedControl';
 import Checkbox from '../common/Checkbox';
 import ProjectListInput from './ProjectListInput';
+import { dirtyDraft, draftKey, normalizeDraftValue, pendingConnection, pendingSettingWrites, sameSettingValue, withDrafts, type CredentialDraft, type CredentialDrafts, type PendingConnection, type SettingDraft, type SettingDrafts } from '../../utils/settingsDrafts';
 
 /**
  * Robert's settings dialog, shared by the VS Code extension and the standalone app.
  *
  * - Opens on the `showSettings` message (robert.openSettings command, app menu).
- * - Every change is saved on its own, like VS Code's Settings UI (checkboxes and
- *   selects immediately, text fields on blur / Enter), so it never overwrites
- *   settings changed elsewhere; the host pushes a fresh state after any change.
+ * - Changes stay in the dialog until Save; Cancel (or closing it) discards them.
+ *   Save writes only the settings the user changed, each on its own, so it never
+ *   overwrites settings changed elsewhere; the host pushes a fresh state after each.
  * - In VS Code it edits the User or the Workspace scope (Workspace by default);
- *   the standalone app only has its own settings file.
- * - API credentials are write-only: the value goes to the host, which stores it
- *   in the OS keychain, and never comes back.
+ *   the standalone app only has its own settings file. Changes in both scopes
+ *   are kept until Save.
+ * - API credentials are write-only: on Save the value goes to the host, which
+ *   stores it in the OS keychain, and never comes back. Credentials are stored
+ *   after the settings, so they go to the connection the dialog shows.
  */
 
 type FieldStatus = { state: 'saving' | 'saved' | 'error'; message?: string };
@@ -65,6 +68,8 @@ const isSectionId = (value: unknown): value is SectionId => SECTIONS.some(sectio
 const sectionForGroup = (group: string): SectionId => SECTIONS.find(section => section.groups.includes(group))?.id ?? 'general';
 let requestCounter = 0;
 const nextRequestId = () => `settings-${Date.now()}-${++requestCounter}`;
+/** A write the host never answers fails after this, so Save does not hang. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const isSet = (value: unknown) => value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '');
 
@@ -367,9 +372,10 @@ const GroupCard = styled.div<{ $light: boolean }>`
 	}
 `;
 
-/** One setting: title and description on the left, the control on the right (below it when narrow). */
-const Row = styled.div`
+/** One setting: title and description on the left, the control on the right (below it when narrow). An unsaved change shows a bar on the left, like VS Code's Settings editor. */
+const Row = styled.div<{ $modified?: boolean }>`
 	container-type: inline-size;
+	box-shadow: ${p => (p.$modified ? 'inset 2px 0 0 var(--vscode-focusBorder)' : 'none')};
 	& + & {
 		border-top: 1px solid var(--vscode-panel-border);
 	}
@@ -471,18 +477,6 @@ const Input = styled.input`
 	}
 `;
 
-const InlineControls = styled.div`
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	width: 100%;
-	& > input {
-		flex: 1 1 auto;
-		min-width: 0;
-		width: auto;
-	}
-`;
-
 /* Design system: Button (13px / 400, 6 × 14 px, radius-sm). */
 const Button = styled.button<{ $secondary?: boolean }>`
 	flex: none;
@@ -509,10 +503,34 @@ const Button = styled.button<{ $secondary?: boolean }>`
 `;
 
 const Footer = styled.div`
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
 	padding: 12px 20px;
 	border-top: 1px solid var(--vscode-panel-border);
 	font-size: 11.5px;
 	color: var(--vscode-descriptionForeground);
+`;
+
+const FooterInfo = styled.div`
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	flex: 1 1 auto;
+	min-width: 0;
+`;
+
+const FooterActions = styled.div`
+	display: flex;
+	gap: 8px;
+	margin-left: auto;
+`;
+
+const FooterMessage = styled.span<{ $tone?: 'error' | 'warning' }>`
+	font-size: 12px;
+	color: ${p => (p.$tone === 'error' ? 'var(--vscode-errorForeground)' : p.$tone === 'warning' ? 'var(--vscode-foreground)' : 'var(--vscode-descriptionForeground)')};
 `;
 
 function StatusNote({ status }: { status?: FieldStatus }) {
@@ -521,15 +539,33 @@ function StatusNote({ status }: { status?: FieldStatus }) {
 	return <Note>{status.state === 'saving' ? 'Saving…' : 'Saved'}</Note>;
 }
 
+/** "Modified" tag with an Undo link, on a row with an unsaved change. */
+function ModifiedTag({ onUndo }: { onUndo: () => void }) {
+	return (
+		<>
+			<Badge $tone="info">Modified</Badge>
+			<LinkButton type="button" onClick={onUndo} title="Discard this change">
+				Undo
+			</LinkButton>
+		</>
+	);
+}
+
 interface SettingRowProps {
+	/** The setting as stored (what the host sent). */
 	field: SettingFieldModel;
+	/** The setting as it will be once the unsaved changes are saved (other scopes included). */
+	pendingField: SettingFieldModel;
 	scope: SettingsScope;
 	/** The standalone app has a single scope: no need to name it. */
 	singleScope: boolean;
 	status?: FieldStatus;
-	/** Value to show instead of the stored one while a change is being saved. */
-	pendingValue?: unknown;
-	onSave: (field: SettingFieldModel, value: unknown) => void;
+	/** What the control holds for this scope, when it was edited (may equal the stored value). */
+	draft?: SettingDraft;
+	/** The draft would change what is stored. */
+	modified: boolean;
+	onChange: (field: SettingFieldModel, value: unknown) => void;
+	onRevert: (field: SettingFieldModel) => void;
 	/**
 	 * Set when the setting cannot be written to the selected scope (User-only settings
 	 * while Workspace is selected): the row shows the value in effect, read-only.
@@ -537,36 +573,28 @@ interface SettingRowProps {
 	onSwitchToUser?: () => void;
 }
 
-function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, onSwitchToUser }: SettingRowProps) {
+function SettingRow({ field, pendingField, scope, singleScope, status, draft, modified, onChange, onRevert, onSwitchToUser }: SettingRowProps) {
 	const id = useId();
 	const readOnly = onSwitchToUser !== undefined;
 	const scopeValue = scope === 'workspace' ? field.values.workspace : field.values.user;
 	const hasScopeValue = scopeValue !== undefined;
-	const inherited = inheritedFor(field, scope);
-	const shownValue = pendingValue !== undefined ? pendingValue : hasScopeValue ? scopeValue : inherited.value;
+	// Value in this scope once saved: the draft (null = removed) or the stored one.
+	const draftValue = draft ? normalizeDraftValue(draft.value) : undefined;
+	const ownValue = draft ? (draftValue === null ? undefined : draftValue) : scopeValue;
+	const hasOwnValue = ownValue !== undefined;
+	const inherited = inheritedFor(pendingField, scope);
+	const shownValue = hasOwnValue ? ownValue : inherited.value;
+	// What the row showed before any edit: picking it again is not a change.
+	const storedShownValue = hasScopeValue ? scopeValue : inheritedFor(field, scope).value;
+	// Toggles and pickers: choosing the stored option again drops the change.
+	const pick = (value: unknown) => (sameSettingValue(value, storedShownValue) ? onRevert(field) : onChange(field, value));
+	const changedElsewhere = modified && draft !== undefined && JSON.stringify(draft.baseline) !== JSON.stringify(scopeValue);
 
-	// Text / number fields keep a local draft while focused and save on blur / Enter.
-	// `baseline` is the stored value when editing started, to notice changes made elsewhere meanwhile.
-	const [draft, setDraft] = useState<{ text: string; baseline: unknown } | null>(null);
-	const editing = draft !== null;
-	const changedElsewhere = draft !== null && JSON.stringify(draft.baseline) !== JSON.stringify(scopeValue);
-
-	const commitDraft = () => {
-		if (draft === null) return;
-		const asText = (value: unknown) => (value === undefined || value === null ? '' : String(value)).trim();
-		const text = draft.text.trim();
-		setDraft(null);
-		// Only save what the user changed: compare with the value when editing started, so an
-		// untouched field never writes an old value over a change made elsewhere meanwhile.
-		if (text === asText(draft.baseline) || text === asText(scopeValue)) return;
-		onSave(field, text === '' ? null : draft.text);
-	};
-
-	const overriddenBy = scope === 'user' && isSet(field.values.workspace) ? field.values.workspace : scope === 'user' && isSet(field.values.workspaceFolder) ? field.values.workspaceFolder : undefined;
+	const overriddenBy = scope === 'user' && isSet(pendingField.values.workspace) ? pendingField.values.workspace : scope === 'user' && isSet(field.values.workspaceFolder) ? field.values.workspaceFolder : undefined;
 
 	let control: React.ReactNode;
 	if (field.type === 'boolean') {
-		control = <Checkbox id={id} checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />;
+		control = <Checkbox id={id} checked={Boolean(shownValue)} disabled={readOnly} onChange={event => pick(event.target.checked)} />;
 	} else if (field.key === PROVIDER_KEY && field.enum) {
 		const options = field.enum.map(value => {
 			const logo = providerLogoUri(value);
@@ -577,12 +605,12 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 				iconElement: logo ? <ProviderLogo src={logo} alt="" /> : undefined
 			};
 		});
-		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={value => onSave(field, value)} ariaLabel={field.label} />;
+		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={pick} ariaLabel={field.label} />;
 	} else if (PROJECT_LIST_KEYS.has(field.key)) {
-		control = <ProjectListInput id={id} value={scopeValue} inherited={inherited} uppercase={field.key === JIRA_PROJECT_KEY} readOnly={readOnly} label={field.label} onChange={value => onSave(field, value)} />;
+		control = <ProjectListInput id={id} value={ownValue} inherited={inherited} uppercase={field.key === JIRA_PROJECT_KEY} readOnly={readOnly} label={field.label} onChange={value => onChange(field, value)} />;
 	} else if (field.enum) {
 		const options = field.enum.map((value, index) => ({ value, label: field.enumDescriptions?.[index] ? `${value} — ${field.enumDescriptions[index]}` : value }));
-		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={value => onSave(field, value)} ariaLabel={field.label} disabled={readOnly} maxWidth="100%" />;
+		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={pick} ariaLabel={field.label} disabled={readOnly} maxWidth="100%" />;
 	} else {
 		const isNumber = field.type === 'number' || field.type === 'integer';
 		control = (
@@ -594,42 +622,29 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 				spellCheck={false}
 				autoComplete="off"
 				disabled={readOnly}
-				value={draft !== null ? draft.text : hasScopeValue ? String(scopeValue ?? '') : ''}
+				// The draft keeps the text as typed (a blank one removes the value on Save).
+				value={draft ? String(draft.value ?? '') : hasScopeValue ? String(scopeValue ?? '') : ''}
 				placeholder={isSet(inherited.value) ? `${formatValue(inherited.value)} (${inherited.source})` : 'Not set'}
-				onFocus={() => setDraft({ text: hasScopeValue ? String(scopeValue ?? '') : '', baseline: scopeValue })}
-				onChange={event => {
-					const text = event.target.value;
-					setDraft(prev => ({ text, baseline: prev ? prev.baseline : scopeValue }));
-				}}
-				onBlur={commitDraft}
-				onKeyDown={event => {
-					if (event.key === 'Enter') {
-						event.currentTarget.blur();
-					} else if (event.key === 'Escape' && editing) {
-						// Revert the field instead of closing the dialog.
-						event.stopPropagation();
-						setDraft(null);
-						requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
-					}
-				}}
+				onChange={event => onChange(field, event.target.value)}
 			/>
 		);
 	}
 
 	const isText = field.type !== 'boolean' && !field.enum;
 	return (
-		<Row data-setting-key={field.key}>
+		<Row data-setting-key={field.key} $modified={modified}>
 			<RowLayout>
 				<RowInfo>
 					<RowHead>
 						{field.key === PROVIDER_KEY ? <Label as="span">{field.label}</Label> : <Label htmlFor={id}>{field.label}</Label>}
+						{modified && <ModifiedTag onUndo={() => onRevert(field)} />}
 						{readOnly ? (
 							<LinkButton type="button" onClick={onSwitchToUser} title="Show User settings, where this setting can be changed">
 								Edit in User
 							</LinkButton>
 						) : (
-							hasScopeValue && (
-								<LinkButton type="button" onClick={() => onSave(field, null)} title={singleScope ? 'Remove the value (use the environment variable or the default)' : `Remove the value from ${SCOPE_LABEL[scope]} settings`}>
+							hasOwnValue && (
+								<LinkButton type="button" onClick={() => onChange(field, null)} title={singleScope ? 'Remove the value (use the environment variable or the default)' : `Remove the value from ${SCOPE_LABEL[scope]} settings`}>
 									Reset
 								</LinkButton>
 							)
@@ -641,7 +656,8 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 				<RowNotes>
 					{readOnly && <Note>Only in User settings: it applies to every workspace. Showing the value in effect.</Note>}
 					{overriddenBy !== undefined && <Note $tone="warning">This workspace overrides it with: {formatValue(overriddenBy)}</Note>}
-					{changedElsewhere && <Note $tone="warning">Changed outside this dialog while you were editing (now: {formatValue(scopeValue)}). Saving keeps your text.</Note>}
+					{modified && hasScopeValue && !hasOwnValue && <Note>Removed from {singleScope ? 'the settings' : `${SCOPE_LABEL[scope]} settings`} on Save: {formatValue(inherited.value)} ({inherited.source}) applies.</Note>}
+					{changedElsewhere && <Note $tone="warning">Changed outside this dialog while you were editing (now: {formatValue(scopeValue)}). Saving keeps your change.</Note>}
 					<StatusNote status={status} />
 				</RowNotes>
 			</RowLayout>
@@ -651,15 +667,24 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 
 interface CredentialRowProps {
 	credential: CredentialFieldModel;
+	/** Set when unsaved setting changes move the credential to another connection. */
+	connection?: PendingConnection;
+	draft?: CredentialDraft;
 	status?: FieldStatus;
-	onStore: (credential: CredentialFieldModel, value: string) => void;
-	onClear: (credential: CredentialFieldModel) => void;
+	onChange: (credential: CredentialFieldModel, draft: CredentialDraft | null) => void;
 }
 
-function CredentialRow({ credential, status, onStore, onClear }: CredentialRowProps) {
+function CredentialRow({ credential, connection, draft, status, onChange }: CredentialRowProps) {
 	const id = useId();
-	const [value, setValue] = useState('');
-	const disabled = !credential.connectionComplete;
+	const value = draft?.action === 'set' ? draft.value : '';
+	const removing = draft?.action === 'clear';
+	const complete = connection ? connection.complete : credential.connectionComplete;
+	const connectionLabel = connection ? connection.label : credential.connectionLabel;
+	const incompleteReason = connection ? connection.incompleteReason : credential.incompleteReason;
+	// Without a complete connection there is nowhere to store a credential: Save skips what was typed for it.
+	const disabled = !complete;
+	// Whether one is stored is only known for the saved connection.
+	const stored = !connection && credential.stored;
 
 	const sourceBadge =
 		credential.source === 'keychain' ? (
@@ -672,52 +697,42 @@ function CredentialRow({ credential, status, onStore, onClear }: CredentialRowPr
 			<Badge $tone="muted">Not set</Badge>
 		);
 
-	const submit = () => {
-		if (!value.trim() || disabled || status?.state === 'saving') return;
-		onStore(credential, value);
-		// Never keep a typed credential around once it was sent.
-		setValue('');
-	};
+	const modified = (draft?.action === 'set' && value.trim() !== '') || removing;
 
 	return (
-		<Row>
+		<Row $modified={modified && !disabled}>
 			<RowLayout>
 				<RowInfo>
 					<RowHead>
 						<Label htmlFor={id}>{credential.label}</Label>
-						{sourceBadge}
-						{credential.stored && (
-							<LinkButton type="button" onClick={() => onClear(credential)} title="Remove it from the OS keychain">
+						{!connection && sourceBadge}
+						{modified && !disabled && <ModifiedTag onUndo={() => onChange(credential, null)} />}
+						{stored && !removing && (
+							<LinkButton type="button" onClick={() => onChange(credential, { action: 'clear' })} title="Remove it from the OS keychain on Save">
 								Remove
 							</LinkButton>
 						)}
 					</RowHead>
-					<Description>{disabled ? credential.incompleteReason : `Saved in the OS keychain for ${credential.connectionLabel}, never in a settings file. Every workspace that uses this connection shares it.`}</Description>
+					<Description>{disabled ? incompleteReason : `Saved in the OS keychain for ${connectionLabel}, never in a settings file. Every workspace that uses this connection shares it.`}</Description>
 				</RowInfo>
 				<RowControl $wide>
-					<InlineControls>
-						<Input
-							id={id}
-							type="password"
-							autoComplete="off"
-							spellCheck={false}
-							disabled={disabled}
-							value={value}
-							placeholder={credential.stored ? '•••••••• (stored)' : 'Paste the value'}
-							title={credential.stored ? 'Type a new value to replace the stored one' : undefined}
-							onChange={event => setValue(event.target.value)}
-							onKeyDown={event => {
-								if (event.key === 'Enter') submit();
-							}}
-						/>
-						<Button type="button" disabled={disabled || !value.trim() || status?.state === 'saving'} onClick={submit}>
-							{credential.stored ? 'Replace' : 'Save'}
-						</Button>
-					</InlineControls>
+					<Input
+						id={id}
+						type="password"
+						autoComplete="off"
+						spellCheck={false}
+						disabled={disabled}
+						value={disabled ? '' : value}
+						placeholder={removing ? 'Removed on Save' : stored ? '•••••••• (stored)' : 'Paste the value'}
+						title={stored ? 'Type a new value to replace the stored one' : undefined}
+						onChange={event => onChange(credential, event.target.value ? { action: 'set', value: event.target.value } : null)}
+					/>
 				</RowControl>
 				<RowNotes>
-					{credential.source === 'legacySetting' && <Note $tone="warning">Robert found this credential in plain text in settings.json. Save it here to move it to the OS keychain.</Note>}
-					{credential.source === 'env' && <Note>Using {credential.envVar} from the environment. A value saved here takes precedence.</Note>}
+					{removing && <Note>Removed from the OS keychain on Save.</Note>}
+					{connection && complete && <Note>On Save it is stored for this connection.</Note>}
+					{!connection && credential.source === 'legacySetting' && <Note $tone="warning">Robert found this credential in plain text in settings.json. Save it here to move it to the OS keychain.</Note>}
+					{!connection && credential.source === 'env' && <Note>Using {credential.envVar} from the environment. A value saved here takes precedence.</Note>}
 					<StatusNote status={status} />
 				</RowNotes>
 			</RowLayout>
@@ -804,10 +819,16 @@ export function SettingsDialog() {
 	const [state, setState] = useState<SettingsStateMessage | null>(null);
 	const [scope, setScope] = useState<SettingsScope | null>(null);
 	const [section, setSection] = useState<SectionId>('provider');
-	// Provider picked with the toggle, shown until the host confirms it with a fresh state.
-	const [providerChoice, setProviderChoice] = useState<string | null>(null);
+	// Unsaved changes: nothing is written until Save.
+	const [drafts, setDrafts] = useState<SettingDrafts>({});
+	const [credentialDrafts, setCredentialDrafts] = useState<CredentialDrafts>({});
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	// Closing with unsaved changes (Esc, ×, click outside) asks first; Cancel discards at once.
+	const [confirmDiscard, setConfirmDiscard] = useState(false);
 	const [statuses, setStatuses] = useState<Record<string, FieldStatus>>({});
-	const pendingRef = useRef(new Map<string, string>());
+	const openRef = useRef(false);
+	const pendingRef = useRef(new Map<string, (result: SettingsResultMessage) => void>());
 	const panelRef = useRef<HTMLDivElement>(null);
 	const restoreFocusRef = useRef<HTMLElement | null>(null);
 	// Settings to focus once they render (`showSettings` with `focusSettings`): the first one shown wins.
@@ -824,21 +845,27 @@ export function SettingsDialog() {
 					restoreFocusRef.current = document.activeElement as HTMLElement | null;
 					if (isSectionId(message.section)) setSection(message.section);
 					focusSettingsRef.current = Array.isArray(message.focusSettings) ? message.focusSettings.filter((key: unknown): key is string => typeof key === 'string') : null;
+					// Opened again while open (e.g. a link to another setting): keep the unsaved changes.
+					if (!openRef.current) {
+						setDrafts({});
+						setCredentialDrafts({});
+						setStatuses({});
+						setSaveError(null);
+						setConfirmDiscard(false);
+					}
+					openRef.current = true;
 					setOpen(true);
-					setStatuses({});
 					post({ command: 'settingsLoad' });
 					break;
 				case 'settingsState':
 					setState(message as SettingsStateMessage);
-					setProviderChoice(null);
 					break;
 				case 'settingsResult': {
 					const result = message as SettingsResultMessage;
-					if (!result.ok) setProviderChoice(null);
-					const fieldKey = pendingRef.current.get(result.requestId);
-					if (!fieldKey) break;
+					const resolve = pendingRef.current.get(result.requestId);
+					if (!resolve) break;
 					pendingRef.current.delete(result.requestId);
-					setStatuses(prev => ({ ...prev, [fieldKey]: result.ok ? { state: 'saved' } : { state: 'error', message: result.error } }));
+					resolve(result);
 					break;
 				}
 			}
@@ -847,8 +874,13 @@ export function SettingsDialog() {
 		return () => window.removeEventListener('message', onMessage);
 	}, [post]);
 
+	/** Closes the dialog and drops every unsaved change (typed credentials included). */
 	const close = useCallback(() => {
+		openRef.current = false;
 		setOpen(false);
+		setConfirmDiscard(false);
+		setDrafts({});
+		setCredentialDrafts({});
 		restoreFocusRef.current?.focus?.();
 	}, []);
 
@@ -867,37 +899,143 @@ export function SettingsDialog() {
 		(row.querySelector<HTMLElement>('input, select, textarea') ?? row.querySelector<HTMLElement>('button'))?.focus();
 	}, [open, state, section]);
 
-	const send = useCallback(
-		(statusKey: string, message: Record<string, unknown>) => {
-			const requestId = nextRequestId();
-			pendingRef.current.set(requestId, statusKey);
-			setStatuses(prev => ({ ...prev, [statusKey]: { state: 'saving' } }));
-			post({ ...message, requestId });
-		},
+	/** Sends one write and resolves with the host's answer. */
+	const request = useCallback(
+		(message: Record<string, unknown>) =>
+			new Promise<SettingsResultMessage>(resolve => {
+				const requestId = nextRequestId();
+				const timer = setTimeout(() => {
+					pendingRef.current.delete(requestId);
+					resolve({ command: 'settingsResult', requestId, ok: false, error: 'No answer from Robert. Try again.' });
+				}, REQUEST_TIMEOUT_MS);
+				pendingRef.current.set(requestId, result => {
+					clearTimeout(timer);
+					resolve(result);
+				});
+				post({ ...message, requestId });
+			}),
 		[post]
 	);
 
 	// The host's default scope until the user picks one; User when no workspace is open (any more).
 	const activeScope: SettingsScope = scope !== null && (scope === 'user' || state?.host.hasWorkspace) ? scope : (state?.host.defaultScope ?? 'user');
 
-	const saveSetting = useCallback(
+	const changeSetting = useCallback(
 		(field: SettingFieldModel, value: unknown) => {
-			if (field.key === PROVIDER_KEY) setProviderChoice(value === null ? null : String(value));
-			send(`${activeScope}:${field.key}`, { command: 'settingsUpdate', key: field.key, scope: activeScope, value });
+			const key = draftKey(activeScope, field.key);
+			const stored = activeScope === 'workspace' ? field.values.workspace : field.values.user;
+			setDrafts(prev => ({ ...prev, [key]: { value, baseline: prev[key] ? prev[key].baseline : stored } }));
+			// An error from the last Save no longer applies to the new value.
+			setStatuses(prev => {
+				if (!prev[key]) return prev;
+				const { [key]: _old, ...rest } = prev;
+				return rest;
+			});
+			setSaveError(null);
 		},
-		[send, activeScope]
+		[activeScope]
 	);
-	const storeCredential = useCallback((credential: CredentialFieldModel, value: string) => send(`credential:${credential.id}`, { command: 'settingsSetSecret', id: credential.id, value }), [send]);
-	const clearCredential = useCallback((credential: CredentialFieldModel) => send(`credential:${credential.id}`, { command: 'settingsClearSecret', id: credential.id }), [send]);
+	const revertSetting = useCallback(
+		(field: SettingFieldModel) => {
+			const key = draftKey(activeScope, field.key);
+			setDrafts(prev => {
+				const { [key]: _removed, ...rest } = prev;
+				return rest;
+			});
+		},
+		[activeScope]
+	);
+	const changeCredential = useCallback((credential: CredentialFieldModel, draft: CredentialDraft | null) => {
+		setCredentialDrafts(prev => {
+			const { [credential.id]: _removed, ...rest } = prev;
+			return draft ? { ...rest, [credential.id]: draft } : rest;
+		});
+		setSaveError(null);
+	}, []);
 
 	if (!open) return null;
 
 	const lightTheme = isLightTheme();
 	const host = state?.host;
 	const singleScope = host?.kind === 'standalone';
-	const providerField = state?.fields.find(field => field.key === PROVIDER_KEY);
-	// The Provider tab only shows the connection settings of the provider selected in the toggle.
-	const selectedProvider = String(providerChoice ?? (providerField ? shownValueFor(providerField, activeScope) : undefined) ?? 'jira');
+	const allFields = state?.fields ?? [];
+	const settingWrites = pendingSettingWrites(allFields, drafts);
+	// Unsaved setting changes can move a credential to another connection (Jira site or email, Rally instance).
+	const connections: Partial<Record<CredentialFieldModel['id'], PendingConnection>> = {};
+	for (const credential of state?.credentials ?? []) connections[credential.id] = pendingConnection(credential.id, allFields, drafts);
+	/** The credential change Save would make: a value to store needs a complete connection; a removal, the stored one. */
+	const credentialDraftFor = (credential: CredentialFieldModel): CredentialDraft | undefined => {
+		const draft = credentialDrafts[credential.id];
+		const connection = connections[credential.id];
+		if (draft?.action === 'set') return draft.value.trim() && (connection ? connection.complete : credential.connectionComplete) ? draft : undefined;
+		if (draft?.action === 'clear') return !connection && credential.stored ? draft : undefined;
+		return undefined;
+	};
+	const credentialWrites = (state?.credentials ?? []).flatMap(credential => {
+		const draft = credentialDraftFor(credential);
+		return draft ? [{ credential, draft }] : [];
+	});
+	const pendingCount = settingWrites.length + credentialWrites.length;
+	const dirty = pendingCount > 0;
+	const pendingLabel = `${pendingCount} unsaved change${pendingCount === 1 ? '' : 's'}`;
+
+	const requestClose = () => {
+		if (saving) return;
+		if (dirty) setConfirmDiscard(true);
+		else close();
+	};
+
+	const setStatus = (key: string, status: FieldStatus) => setStatuses(prev => ({ ...prev, [key]: status }));
+
+	/** Writes the changes one by one, settings first: a credential goes to the connection they define. */
+	const save = async () => {
+		if (!dirty || saving) return;
+		setSaving(true);
+		setSaveError(null);
+		setConfirmDiscard(false);
+		let failed = 0;
+		for (const write of settingWrites) {
+			const key = draftKey(write.scope, write.key);
+			setStatus(key, { state: 'saving' });
+			const result = await request({ command: 'settingsUpdate', key: write.key, scope: write.scope, value: write.value });
+			if (result.ok) {
+				setStatus(key, { state: 'saved' });
+				setDrafts(prev => {
+					const { [key]: _saved, ...rest } = prev;
+					return rest;
+				});
+			} else {
+				failed++;
+				setStatus(key, { state: 'error', message: result.error });
+			}
+		}
+		// With a setting not saved, the connection may not be the one shown: keep the credentials for the next Save.
+		const credentialsHeld = failed > 0 && credentialWrites.length > 0;
+		if (failed === 0) {
+			for (const { credential, draft } of credentialWrites) {
+				const key = `credential:${credential.id}`;
+				setStatus(key, { state: 'saving' });
+				const result = await request(draft.action === 'set' ? { command: 'settingsSetSecret', id: credential.id, value: draft.value } : { command: 'settingsClearSecret', id: credential.id });
+				if (result.ok) {
+					setStatus(key, { state: 'saved' });
+					changeCredential(credential, null);
+				} else {
+					failed++;
+					setStatus(key, { state: 'error', message: result.error });
+				}
+			}
+		}
+		setSaving(false);
+		if (failed === 0) {
+			close();
+			return;
+		}
+		setSaveError(`${failed} change${failed === 1 ? '' : 's'} could not be saved${credentialsHeld ? '; credentials are stored once the settings are saved' : ''}. Fix ${failed === 1 ? 'it' : 'them'} and press Save again.`);
+	};
+
+	const providerField = allFields.find(field => field.key === PROVIDER_KEY);
+	// The Provider tab only shows the connection settings of the provider selected in the toggle (unsaved choice included).
+	const selectedProvider = String((providerField ? shownValueFor(withDrafts(providerField, drafts), activeScope) : undefined) ?? 'jira');
 	const hiddenProviderGroups = Object.entries(PROVIDER_GROUP)
 		.filter(([provider]) => provider !== selectedProvider)
 		.map(([, group]) => group);
@@ -905,10 +1043,7 @@ export function SettingsDialog() {
 	const sectionFields = state?.fields.filter(field => sectionGroups.includes(field.group)) ?? [];
 	// Every field is listed in every scope; those that cannot be written to the selected scope are read-only.
 	const visibleFields = sectionFields;
-	const switchToUser = () => {
-		setScope('user');
-		setProviderChoice(null);
-	};
+	const switchToUser = () => setScope('user');
 	const sectionLabel = SECTIONS.find(entry => entry.id === section)?.label;
 	// `Collaboration › Server Url` reads as `Server Url` inside the Collaboration tab.
 	const withSectionLabel = (field: SettingFieldModel): SettingFieldModel => (sectionLabel && field.label.startsWith(`${sectionLabel} › `) ? { ...field, label: field.label.slice(sectionLabel.length + 3) } : field);
@@ -927,7 +1062,7 @@ export function SettingsDialog() {
 	const dialog = (
 		<Overlay
 			onMouseDown={event => {
-				if (event.target === event.currentTarget) close();
+				if (event.target === event.currentTarget) requestClose();
 			}}
 		>
 			<Panel
@@ -935,11 +1070,14 @@ export function SettingsDialog() {
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
+				aria-busy={saving}
 				tabIndex={-1}
 				onKeyDown={event => {
 					if (event.key === 'Escape') {
 						event.stopPropagation();
-						close();
+						// A second Esc on the discard question keeps the changes.
+						if (confirmDiscard) setConfirmDiscard(false);
+						else requestClose();
 					} else if (event.key === 'Tab' && panelRef.current) {
 						// Keep keyboard focus inside the dialog.
 						const focusable = panelRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
@@ -957,7 +1095,7 @@ export function SettingsDialog() {
 			>
 				<Header>
 					<Title id={titleId}>Settings</Title>
-					<IconButton type="button" aria-label="Close settings" title="Close (Esc)" onClick={close}>
+					<IconButton type="button" aria-label="Close settings" title="Close (Esc)" disabled={saving} onClick={requestClose}>
 						×
 					</IconButton>
 				</Header>
@@ -979,10 +1117,7 @@ export function SettingsDialog() {
 											title: disabled ? 'Open a folder or workspace to save settings per workspace' : undefined
 										};
 									})}
-									onChange={value => {
-										setScope(value as SettingsScope);
-										setProviderChoice(null);
-									}}
+									onChange={value => setScope(value as SettingsScope)}
 								/>
 								<InfoTip label="Where settings are saved" text={scopeHint} />
 							</ScopeLine>
@@ -1012,7 +1147,8 @@ export function SettingsDialog() {
 						</SectionTab>
 					))}
 				</SectionTabs>
-				<Body id={panelId} role="tabpanel" aria-labelledby={tabId(section)}>
+				{/* Inert while saving: a change made meanwhile would be lost when its draft is cleared. */}
+				<Body id={panelId} role="tabpanel" aria-labelledby={tabId(section)} inert={saving}>
 					{!state ? (
 						<Note>Loading settings…</Note>
 					) : section === 'about' ? (
@@ -1031,26 +1167,32 @@ export function SettingsDialog() {
 									{/* A group named like its tab needs no title of its own. */}
 									{group !== sectionLabel && <GroupTitle>{group}</GroupTitle>}
 									<GroupCard $light={lightTheme}>
-										{fields.map(field => (
-											<SettingRow
-												key={`${activeScope}:${field.key}`}
-												field={withSectionLabel(field)}
-												scope={activeScope}
-												singleScope={singleScope}
-												status={statuses[`${activeScope}:${field.key}`]}
-												pendingValue={field.key === PROVIDER_KEY && providerChoice !== null ? providerChoice : undefined}
-												onSave={saveSetting}
-												onSwitchToUser={field.scopes.includes(activeScope) ? undefined : switchToUser}
-											/>
-										))}
+										{fields.map(field => {
+											const key = draftKey(activeScope, field.key);
+											return (
+												<SettingRow
+													key={key}
+													field={withSectionLabel(field)}
+													pendingField={withSectionLabel(withDrafts(field, drafts))}
+													scope={activeScope}
+													singleScope={singleScope}
+													status={statuses[key]}
+													draft={drafts[key]}
+													modified={dirtyDraft(drafts, field, activeScope) !== undefined}
+													onChange={changeSetting}
+													onRevert={revertSetting}
+													onSwitchToUser={field.scopes.includes(activeScope) ? undefined : switchToUser}
+												/>
+											);
+										})}
 										{credentials.map(credential => (
 											<CredentialRow
-												// Keyed by connection too: a value typed for one connection must not be saved for another.
-												key={`${credential.id}:${credential.connectionLabel}`}
+												key={credential.id}
 												credential={credential}
+												connection={connections[credential.id]}
+												draft={credentialDrafts[credential.id]?.action === 'clear' ? credentialDraftFor(credential) : credentialDrafts[credential.id]}
 												status={statuses[`credential:${credential.id}`]}
-												onStore={storeCredential}
-												onClear={clearCredential}
+												onChange={changeCredential}
 											/>
 										))}
 									</GroupCard>
@@ -1059,13 +1201,47 @@ export function SettingsDialog() {
 						})
 					)}
 				</Body>
-				{host?.canOpenNativeSettings && (
-					<Footer>
-						<LinkButton type="button" onClick={() => post({ command: 'settingsOpenNative', scope: activeScope })}>
-							Open in VS Code Settings
-						</LinkButton>
-					</Footer>
-				)}
+				<Footer>
+					<FooterInfo>
+						{confirmDiscard ? (
+							<FooterMessage $tone="warning" role="alert">
+								Discard {pendingLabel}?
+							</FooterMessage>
+						) : saveError ? (
+							<FooterMessage $tone="error" role="alert">
+								{saveError}
+							</FooterMessage>
+						) : (
+							dirty && <FooterMessage>{pendingLabel}</FooterMessage>
+						)}
+						{host?.canOpenNativeSettings && !confirmDiscard && (
+							<LinkButton type="button" onClick={() => post({ command: 'settingsOpenNative', scope: activeScope })}>
+								Open in VS Code Settings
+							</LinkButton>
+						)}
+					</FooterInfo>
+					<FooterActions>
+						{confirmDiscard ? (
+							<>
+								<Button type="button" $secondary autoFocus onClick={() => setConfirmDiscard(false)}>
+									Keep editing
+								</Button>
+								<Button type="button" onClick={close}>
+									Discard
+								</Button>
+							</>
+						) : (
+							<>
+								<Button type="button" $secondary disabled={saving} onClick={close} title={dirty ? 'Close and discard the unsaved changes' : 'Close'}>
+									Cancel
+								</Button>
+								<Button type="button" disabled={!dirty || saving} onClick={() => void save()}>
+									{saving ? 'Saving…' : 'Save'}
+								</Button>
+							</>
+						)}
+					</FooterActions>
+				</Footer>
 			</Panel>
 		</Overlay>
 	);

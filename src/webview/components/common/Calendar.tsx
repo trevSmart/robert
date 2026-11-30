@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { themeColors, isLightTheme } from '../../utils/themeColors';
 import type { Holiday, DayEvent, CustomCalendarEvent } from '../../../types/utils';
 import type { UserStory } from '../../../types/jira';
@@ -9,6 +9,7 @@ import ProjectChip, { ProjectMarker } from './ProjectChip';
 import Checkbox from './Checkbox';
 import { useSoleProject } from '../../utils/projectsInView';
 import { groupIterationsByProject, iterationProjects } from '../../utils/iterationGroups';
+import { elapsedSprintPercent, workItemsProgress } from '../../utils/iterationProgress';
 
 interface Iteration {
 	objectId: string;
@@ -51,6 +52,61 @@ interface CalendarProps {
 }
 
 const PRESET_COLORS = ['#e05252', '#e07c52', '#e0c452', '#7bc67b', '#52a0e0', '#8a52e0', '#e052b8', '#808080'];
+
+/** Iteration id from a user story, whether `iteration` is a string or a Rally/Jira ref object. */
+function extractIterationId(us: { iteration?: unknown } | null | undefined): string | null {
+	if (!us || !us.iteration) return null;
+	const it = us.iteration;
+	if (typeof it === 'string') return it;
+	if (typeof it === 'object') {
+		const ref = it as { objectId?: string; _ref?: string; _refObjectName?: string };
+		if (ref.objectId) return ref.objectId;
+		if (ref._ref) {
+			const m = ref._ref.match(/\/iteration\/([^/?]+)/);
+			if (m) return m[1];
+		}
+		if (ref._refObjectName) return ref._refObjectName;
+	}
+	return null;
+}
+
+/** One meter in a sprint's legend pair. Time is a neutral gray ramp; work progress stays the sprint colour. */
+function LegendMeter({ label, percent, baseColor, lightTheme, animated, animate, gray }: { label: string; percent: number; baseColor?: string; lightTheme: boolean; animated: boolean; animate: boolean; gray?: boolean }) {
+	const rounded = Math.round(percent);
+	const described = label.endsWith('no work items') ? label : `${label}: ${rounded}%`;
+	// Same gray ramp as the track: a step lighter (dark theme) or darker (light theme) toward the end.
+	const grayFill = lightTheme ? 'linear-gradient(90deg, #c4c4c4, #7a7a7a)' : 'linear-gradient(90deg, #5c5c5c, #a8a8a8)';
+	return (
+		<div
+			role="progressbar"
+			aria-valuemin={0}
+			aria-valuemax={100}
+			aria-valuenow={label.endsWith('no work items') ? undefined : rounded}
+			aria-label={described}
+			title={described}
+			style={{
+				position: 'relative',
+				width: '100%',
+				height: '4px',
+				borderRadius: '999px',
+				backgroundColor: lightTheme ? '#e0e0e0' : '#404040',
+				overflow: 'hidden'
+			}}
+		>
+			<div
+				style={{
+					width: animated ? `${percent}%` : '0%',
+					height: '100%',
+					backgroundColor: gray ? undefined : baseColor,
+					backgroundImage: gray ? grayFill : undefined,
+					borderRadius: '999px',
+					filter: gray ? undefined : lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
+					transition: animate ? 'width 800ms cubic-bezier(0.22, 0.61, 0.36, 1) 200ms' : 'none'
+				}}
+			/>
+		</div>
+	);
+}
 
 const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iterations = [], userStories = [], onMonthChange, debugMode = false, currentUser, holidays = [], onIterationClick, customEvents = [], onSaveCustomEvent, onDeleteCustomEvent }) => {
 	const today = new Date();
@@ -211,25 +267,6 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 		resizeObserver.observe(calendarGridRef.current);
 		return () => resizeObserver.disconnect();
 	}, [totalFr]);
-
-	// Robust helper to extract iteration id from user story (handles string or object shapes)
-	const extractIterationId = (us: any) => {
-		if (!us || !us.iteration) return null;
-		const it = us.iteration;
-		if (typeof it === 'string') return it;
-		if (typeof it === 'object') {
-			// Prefer objectId if available
-			if (it.objectId) return it.objectId;
-			// Extract ID from _ref if it matches the pattern
-			if (it._ref) {
-				const m = (it._ref as string).match(/\/iteration\/([^\/\?]+)/);
-				if (m) return m[1];
-			}
-			// Fallback to refObjectName
-			if (it._refObjectName) return it._refObjectName;
-		}
-		return null;
-	};
 
 	// Generate insight messages once and set up rotation timer
 	useEffect(() => {
@@ -715,25 +752,6 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 		assignedIndices.set(iteration.objectId, colorIndex);
 	});
 
-	// Function to add red component to a hex color
-	const addRedToColor = (hexColor: string, redAmount: number = 120): string => {
-		// Remove # if present
-		const hex = hexColor.replace('#', '');
-
-		// Parse RGB values
-		const r = parseInt(hex.substring(0, 2), 16);
-		const g = parseInt(hex.substring(2, 4), 16);
-		const b = parseInt(hex.substring(4, 6), 16);
-
-		// Add red component (clamp to 0-255)
-		const newR = Math.min(255, r + redAmount);
-
-		// Convert back to hex
-		const newHex = `#${newR.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-
-		return newHex;
-	};
-
 	// Function to convert hex color to rgba with transparency
 	const hexToRgba = (hexColor: string, opacity: number = 1): string => {
 		// Remove # if present
@@ -747,26 +765,25 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 		return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 	};
 
-	const getIterationProgress = (iteration: Iteration) => {
-		const startDate = iteration.startDate ? new Date(iteration.startDate) : null;
-		const endDate = iteration.endDate ? new Date(iteration.endDate) : null;
+	const getIterationProgress = (iteration: Iteration) => elapsedSprintPercent(iteration.startDate, iteration.endDate, today);
 
-		if (!startDate || !endDate) return 0;
-
-		const start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()).getTime();
-		const end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
-
-		if (end <= start) return 0;
-
-		const total = end - start;
-		const elapsed = todayStart.getTime() - start;
-		const rawProgress = (elapsed / total) * 100;
-
-		return Math.max(0, Math.min(100, rawProgress));
-	};
+	// Work-item progress per sprint, from the stories already loaded for the calendar.
+	const workProgressByIteration = useMemo(() => {
+		const byId = new Map<string, UserStory[]>();
+		for (const story of userStories) {
+			const id = extractIterationId(story);
+			if (!id) continue;
+			const list = byId.get(id);
+			if (list) list.push(story);
+			else byId.set(id, [story]);
+		}
+		const progress = new Map<string, number | null>();
+		for (const [id, stories] of byId) progress.set(id, workItemsProgress(stories));
+		return progress;
+	}, [userStories]);
 
 	const getIterationHours = (iteration: Iteration): number => {
-		return userStories.filter(us => extractIterationId(us as any) === iteration.objectId).reduce((sum, us) => sum + (us.taskEstimateTotal || 0), 0);
+		return userStories.filter(us => extractIterationId(us) === iteration.objectId).reduce((sum, us) => sum + (us.taskEstimateTotal || 0), 0);
 	};
 
 	// Order current-month iterations for legend display
@@ -778,8 +795,9 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 	const showLegendGroups = soleProject === null && legendGroups.length > 1;
 	// Project markers at the start of each sprint bar, only with several projects in view.
 	const showBarProjects = soleProject === null;
-	// Narrower bars when the groups share the row.
-	const legendBarWidth = showLegendGroups ? 110 : 140;
+	// Preferred bar width. The column can shrink below it when several groups share a narrow row.
+	const legendBarMax = showLegendGroups ? 84 : 120;
+	const legendBarMin = 48;
 
 	// Helper function to check if a day is an end date for any iteration in the month
 	const isSprintEndDay = (dayDate: Date) => {
@@ -1635,8 +1653,9 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 						justifyContent: 'flex-end',
 						alignItems: 'flex-start',
 						// Several projects: one column per project group, side by side, wrapping when narrow.
-						// Columns are only as wide as their content, with a short gap, so a third group still fits.
-						gap: '16px 8px'
+						// Columns size to their content. The gap stays wide enough to separate groups, and the
+						// bars shrink before a third group is pushed onto the next line.
+						gap: '16px 20px'
 					}}
 				>
 					{legendGroups.map(group => (
@@ -1645,7 +1664,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 							style={{
 								display: 'grid',
 								// Groups size to their content but may shrink below it in a narrow view, so long sprint names ellipsize instead of overflowing.
-								gridTemplateColumns: `${showLegendGroups ? 'minmax(0, max-content)' : 'minmax(0, 1fr)'} ${legendBarWidth}px`,
+								gridTemplateColumns: `${showLegendGroups ? 'minmax(0, max-content)' : 'minmax(0, 1fr)'} minmax(${legendBarMin}px, ${legendBarMax}px)`,
 								columnGap: '10px',
 								rowGap: '9px', // increased spacing between legend rows by 1px
 								alignItems: 'center',
@@ -1708,29 +1727,24 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 									</div>
 									<div
 										style={{
-											position: 'relative',
-											width: `${legendBarWidth}px`,
-											height: '6px',
-											borderRadius: '999px',
-											backgroundColor: lightTheme ? '#e0e0e0' : '#404040',
-											overflow: 'hidden',
-											flexShrink: 0
+											display: 'flex',
+											flexDirection: 'column',
+											justifyContent: 'center',
+											gap: '2px',
+											width: `${legendBarMax}px`,
+											maxWidth: '100%',
+											minWidth: 0
 										}}
 									>
 										{(() => {
 											const baseColor = iterationColorMap.get(iteration.objectId) || '#2196f3';
-											const endColor = addRedToColor(baseColor, 120);
+											const timePercent = getIterationProgress(iteration);
+											const workPercent = workProgressByIteration.get(iteration.objectId) ?? null;
 											return (
-												<div
-													style={{
-														width: sprintBarsAnimated ? `${getIterationProgress(iteration)}%` : '0%',
-														height: '100%',
-														backgroundImage: `linear-gradient(90deg, ${baseColor}, ${endColor})`,
-														borderRadius: '999px',
-														filter: lightTheme ? 'saturate(77%) brightness(162%) contrast(87%)' : 'saturate(72%) brightness(79%) contrast(90%)',
-														transition: sprintBarsTransition ? 'width 800ms cubic-bezier(0.22, 0.61, 0.36, 1) 200ms' : 'none'
-													}}
-												/>
+												<>
+													<LegendMeter label="Time elapsed" percent={timePercent} gray lightTheme={lightTheme} animated={sprintBarsAnimated} animate={sprintBarsTransition} />
+													<LegendMeter label={workPercent === null ? 'Work progress, no work items' : 'Work progress'} percent={workPercent ?? 0} baseColor={baseColor} lightTheme={lightTheme} animated={sprintBarsAnimated} animate={sprintBarsTransition} />
+												</>
 											);
 										})()}
 									</div>

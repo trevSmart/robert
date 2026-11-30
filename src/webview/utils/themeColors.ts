@@ -202,35 +202,36 @@ export const getScheduleStateColor = (scheduleState?: string): string => {
 };
 
 /**
- * Base RGB triplets of the entity type colour code, one per Jira entity type.
- * Kept as `'R G B'` strings so the alpha variants below stay a single source of truth.
+ * Colour code of the work item types, as `'R G B'` triplets per theme.
+ *
+ * Each type has its own hue, spread around the wheel so no two read alike: story emerald,
+ * defect rose, task sky, test case violet, sprint amber. The dark theme uses the light,
+ * luminous tone of each hue (it glows on a dark editor); the light theme uses a deep tone
+ * of the same hue, so icons and labels keep ≥ 4.5:1 contrast on a near-white background.
  */
-const ENTITY_TYPE_BASE_RGB: Record<JiraEntityType, string> = {
-	defect: '255 42 0', // Vermell
-	userstory: '0 168 84', // Verd
-	task: '0 122 255', // Blau
-	testcase: '160 80 230', // Porpra
-	sprint: '255 168 0' // Ambre
+const ENTITY_TYPE_RGB: Record<JiraEntityType, { light: string; dark: string }> = {
+	userstory: { light: '4 120 87', dark: '52 211 153' }, // Maragda
+	defect: { light: '190 18 60', dark: '251 113 133' }, // Rosa
+	task: { light: '3 105 161', dark: '56 189 248' }, // Cel
+	testcase: { light: '109 40 217', dark: '167 139 250' }, // Violeta
+	sprint: { light: '180 83 9', dark: '251 191 36' } // Ambre
 };
 
-/**
- * Alpha bump per type, en punts percentuals. L'ambre del sprint és el to més clar de tots
- * i queda una mica desdibuixat amb l'alpha base, així que puja lleugerament.
- */
-const ENTITY_TYPE_ALPHA_BOOST: Partial<Record<JiraEntityType, number>> = {
-	sprint: 2
-};
+export interface EntityTypeColors {
+	/** Icon and label colour. */
+	foreground: string;
+	/** Tinted fill and border of the badge: the same hue, translucent, so it blends into any editor background. */
+	background: string;
+	border: string;
+}
 
-/**
- * Background/border pair for an entity type badge. Both are alpha colours, so they blend
- * into whichever editor background is active — no light/dark branch needed, unlike
- * getScheduleStateColor which paints opaque text.
- */
-export const getEntityTypeColors = (type: JiraEntityType): { background: string; border: string } => {
-	const base = ENTITY_TYPE_BASE_RGB[type];
-	const boost = ENTITY_TYPE_ALPHA_BOOST[type] ?? 0;
+/** Colours of a work item type in the current theme (badges, type icons, search type filter). */
+export const getEntityTypeColors = (type: JiraEntityType): EntityTypeColors => {
+	const light = isLightTheme();
+	const rgb = ENTITY_TYPE_RGB[type][light ? 'light' : 'dark'];
 	return {
-		background: `rgb(${base} / ${8 + boost}%)`,
-		border: `rgb(${base} / ${13 + boost}%)`
+		foreground: `rgb(${rgb})`,
+		background: `rgb(${rgb} / ${light ? 7 : 12}%)`,
+		border: `rgb(${rgb} / ${light ? 22 : 26}%)`
 	};
 };

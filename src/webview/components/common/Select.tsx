@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled, { css, keyframes } from 'styled-components';
 import { isLightTheme } from '../../utils/themeColors';
@@ -21,6 +21,8 @@ export interface SelectOption<T extends string = string> {
 	label: string;
 	/** Tooltip; defaults to the label (useful when the label is truncated). */
 	title?: string;
+	/** Shown before the label, in the option and in the trigger when selected (e.g. a project marker). */
+	leading?: ReactNode;
 }
 
 export interface SelectProps<T extends string = string> {
@@ -35,6 +37,8 @@ export interface SelectProps<T extends string = string> {
 	maxWidth?: string;
 	disabled?: boolean;
 	id?: string;
+	/** Extra trigger styles, e.g. the project selector's tint; a function receives the open state. */
+	triggerStyle?: CSSProperties | ((open: boolean) => CSSProperties);
 }
 
 const TYPEAHEAD_RESET_MS = 500;
@@ -55,6 +59,7 @@ const Trigger = styled.button<{ $variant: 'default' | 'inline'; $open: boolean }
 	position: relative;
 	display: inline-flex;
 	align-items: center;
+	gap: 6px;
 	min-width: 0;
 	max-width: 100%;
 	cursor: pointer;
@@ -99,6 +104,12 @@ const Trigger = styled.button<{ $variant: 'default' | 'inline'; $open: boolean }
 `;
 
 const TriggerLabel = styled.span`
+	overflow: hidden;
+	text-overflow: ellipsis;
+`;
+
+const OptionLabel = styled.span`
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 `;
@@ -148,12 +159,14 @@ const Menu = styled.ul<{ $lightTheme: boolean; $upwards: boolean; $closing: bool
 `;
 
 const Option = styled.li<{ $selected: boolean; $active: boolean }>`
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	padding: 7px 14px;
 	font-size: 12px;
 	cursor: pointer;
 	white-space: nowrap;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	color: ${({ $selected }) => ($selected ? 'var(--vscode-list-activeSelectionForeground)' : 'var(--vscode-foreground)')};
 	background-color: ${({ $selected, $active }) => ($selected ? 'var(--vscode-list-activeSelectionBackground)' : $active ? 'var(--vscode-list-hoverBackground)' : 'transparent')};
 	${({ $selected, $active }) =>
@@ -170,7 +183,7 @@ const ChevronDownIcon = () => (
 	</svg>
 );
 
-function Select<T extends string = string>({ value, options, onChange, ariaLabel, variant = 'default', maxWidth, disabled = false, id }: SelectProps<T>) {
+function Select<T extends string = string>({ value, options, onChange, ariaLabel, variant = 'default', maxWidth, disabled = false, id, triggerStyle }: SelectProps<T>) {
 	const generatedId = useId();
 	const triggerId = id ?? `select-${generatedId}`;
 	const listId = `${triggerId}-list`;
@@ -385,7 +398,8 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 						onMouseMove={() => index !== activeIndex && setActiveIndex(index)}
 						onClick={() => commit(index)}
 					>
-						{option.label}
+						{option.leading}
+						<OptionLabel>{option.label}</OptionLabel>
 					</Option>
 				))}
 			</Menu>,
@@ -410,8 +424,9 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 				onKeyDown={handleKeyDown}
 				$variant={variant}
 				$open={expanded}
-				style={maxWidth ? { maxWidth } : undefined}
+				style={{ ...(maxWidth ? { maxWidth } : {}), ...(typeof triggerStyle === 'function' ? triggerStyle(expanded) : triggerStyle) }}
 			>
+				{selectedOption?.leading}
 				<TriggerLabel>{selectedOption?.label ?? ''}</TriggerLabel>
 				<Chevron $open={expanded}>
 					<ChevronDownIcon />

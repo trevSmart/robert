@@ -1,6 +1,7 @@
 import { FC, ReactNode, useState } from 'react';
 import { themeColors } from '../../utils/themeColors';
 import EntityTypeBadge from './EntityTypeBadge';
+import ProjectChip from './ProjectChip';
 import type { JiraItemRef } from '../../../types/jira';
 
 interface RowAction<T extends JiraItemRef> {
@@ -93,21 +94,7 @@ function JiraItemList<T extends JiraItemRef>({ title, titleIcon, items, onItemCl
 									>
 										{item.formattedId}
 									</span>
-									{item.project && (
-										<span
-											title={`Project ${item.project}`}
-											style={{
-												flexShrink: 0,
-												padding: '0 6px',
-												fontSize: '11px',
-												borderRadius: '8px',
-												color: 'var(--vscode-badge-foreground)',
-												backgroundColor: 'var(--vscode-badge-background)'
-											}}
-										>
-											{item.project}
-										</span>
-									)}
+									{item.project && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											flex: 1,

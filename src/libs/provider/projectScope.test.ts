@@ -11,6 +11,7 @@ vi.mock('../../ErrorHandler', () => ({
 	ErrorHandler: { getInstance: vi.fn(() => ({ logInfo: vi.fn(), logDebug: vi.fn(), logWarning: vi.fn() })) }
 }));
 
+import { resetProjectColorsForTests } from './projectColors';
 import { getActiveProject, getActiveProjects, getConfiguredProjects, getProjectScopeState, initProjectScope, parseProjectList, projectScopeKey, resetProjectScopeForTests, setActiveProject } from './projectScope';
 
 function memento(initial: Record<string, unknown> = {}) {
@@ -43,6 +44,7 @@ describe('parseProjectList', () => {
 describe('project scope', () => {
 	beforeEach(() => {
 		resetProjectScopeForTests();
+		resetProjectColorsForTests();
 		settings.values = { provider: 'jira', jiraProjectKey: 'DSS, ABC', rallyProjectName: 'Team A, Team B' };
 	});
 
@@ -62,7 +64,7 @@ describe('project scope', () => {
 		const storage = memento();
 		initProjectScope(storage);
 		const state = await setActiveProject('ABC');
-		expect(state).toEqual({ projects: ['DSS', 'ABC'], active: 'ABC' });
+		expect(state).toEqual({ projects: ['DSS', 'ABC'], active: 'ABC', colors: { DSS: 0, ABC: 1 } });
 		expect(getActiveProjects()).toEqual(['ABC']);
 		expect(storage.store['robert.activeProject']).toBe('ABC');
 	});
@@ -94,6 +96,6 @@ describe('project scope', () => {
 
 	it('reports the state for the webview', () => {
 		initProjectScope(memento());
-		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null });
+		expect(getProjectScopeState()).toEqual({ projects: ['DSS', 'ABC'], active: null, colors: { DSS: 0, ABC: 1 } });
 	});
 });

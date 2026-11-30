@@ -29,6 +29,20 @@ const PROVIDER_LABEL: Record<string, string> = { jira: 'Jira', rally: 'Rally' };
 /** Group holding the connection settings (and credential) of each provider. */
 const PROVIDER_GROUP: Record<string, string> = { jira: 'Jira Cloud', rally: 'Rally' };
 
+/** Brand mark shown before the provider name. */
+const ProviderLogo = styled.img`
+	width: 14px;
+	height: 14px;
+	flex: none;
+	object-fit: contain;
+`;
+
+function providerLogoUri(provider: string): string | undefined {
+	if (provider === 'jira') return window.jiraLogoUri;
+	if (provider === 'rally') return window.rallyLogoUri;
+	return undefined;
+}
+
 type SectionId = 'provider' | 'general' | 'collaboration' | 'about';
 
 /** Tabs of the dialog and the setting groups each one shows. Groups not listed here fall back to General. */
@@ -80,10 +94,12 @@ const Overlay = styled.div`
 	inset: 0;
 	z-index: 10000;
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: center;
 	padding: 24px 12px;
 	background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
 	animation: ${fadeIn} 0.12s ease-out;
 	overflow: hidden;
 `;
@@ -92,8 +108,10 @@ const Panel = styled.div`
 	display: flex;
 	flex-direction: column;
 	width: min(760px, 100%);
-	/* Fixed height so switching tabs (or providers) does not resize the dialog. */
-	height: min(720px, 100%);
+	/* Fixed height so switching tabs (or providers) does not resize the dialog. Capped to the overlay so a short viewport still shows the whole dialog, centered. */
+	height: min(880px, 100%);
+	max-height: 100%;
+	min-height: 0;
 	background: var(--vscode-editor-background);
 	color: var(--vscode-foreground);
 	border: 1px solid var(--vscode-widget-border);
@@ -141,7 +159,10 @@ const SectionTabs = styled.div`
 	display: flex;
 	padding: 0 12px;
 	border-bottom: 1px solid var(--vscode-panel-border);
+	/* overflow-x: auto would also scroll vertically, and the active tab's
+	   border overlaps this row by 1px. Hide that axis so no scrollbar appears. */
 	overflow-x: auto;
+	overflow-y: hidden;
 `;
 
 const SectionTab = styled.button<{ $active: boolean; $light: boolean }>`
@@ -171,7 +192,7 @@ const SectionTab = styled.button<{ $active: boolean; $light: boolean }>`
 const ScopeBar = styled.div`
 	display: flex;
 	justify-content: center;
-	padding: 10px 20px 12px;
+	padding: 10px 20px 24px;
 `;
 
 const ScopeLine = styled.div`
@@ -550,7 +571,15 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 	if (field.type === 'boolean') {
 		control = <Checkbox id={id} type="checkbox" checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />;
 	} else if (field.key === PROVIDER_KEY && field.enum) {
-		const options = field.enum.map(value => ({ value, label: PROVIDER_LABEL[value] ?? value, disabled: readOnly }));
+		const options = field.enum.map(value => {
+			const logo = providerLogoUri(value);
+			return {
+				value,
+				label: PROVIDER_LABEL[value] ?? value,
+				disabled: readOnly,
+				iconElement: logo ? <ProviderLogo src={logo} alt="" /> : undefined
+			};
+		});
 		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={value => onSave(field, value)} ariaLabel={field.label} />;
 	} else if (field.enum) {
 		const options = field.enum.map((value, index) => ({ value, label: field.enumDescriptions?.[index] ? `${value} — ${field.enumDescriptions[index]}` : value }));

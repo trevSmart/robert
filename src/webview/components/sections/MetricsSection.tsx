@@ -25,6 +25,7 @@ export interface MetricsSectionProps {
 		objectId: string;
 		name: string;
 		startDate: string;
+		endDate: string;
 		project?: string | null;
 		projects?: string[];
 	}>;

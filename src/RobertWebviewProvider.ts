@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
 import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, setProviderBroadcaster, validateConfiguration } from './libs/provider';
-import { getProjectScopeState, initProjectScope, setActiveProject } from './libs/provider/projectScope';
+import { getProjectScopeState, initProjectScope, setActiveProjects, setProjectPresentation } from './libs/provider/projectScope';
 import { initProjectColors } from './libs/provider/projectColors';
+import { initProjectPresentation } from './libs/provider/projectPresentation';
 import { SettingsManager } from './SettingsManager';
 import { CollaborationClient } from './libs/collaboration/collaborationClient';
 import { WebSocketClient } from './libs/collaboration/websocketClient';
@@ -52,7 +53,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 		holidays: unknown[];
 		collaborationEnabled: boolean;
 		provider: 'jira' | 'rally';
-		projectScope: { projects: string[]; active: string | null; colors: Record<string, number> };
+		projectScope: { projects: string[]; active: string[] | null; colors: Record<string, number>; customColors: Record<string, string> };
 		devMode: boolean;
 		debugMode: boolean;
 	};
@@ -75,6 +76,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 		initProjectScope(this._context.workspaceState);
 		// Project colours are per user (globalState): a project keeps its colour in every workspace.
 		initProjectColors(this._context.globalState);
+		initProjectPresentation(this._context.globalState);
 
 		this.initializeCollaboration();
 		this.watchSettingsChanges();
@@ -829,8 +831,8 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 
 					// The project scope is shared by every Robert view: apply it and tell all of them.
 					if (message.command === 'setActiveProject') {
-						const project = typeof message.project === 'string' && message.project ? message.project : null;
-						const state = await setActiveProject(project);
+						const projects = Array.isArray(message.projects) ? message.projects.filter((value: unknown): value is string => typeof value === 'string' && value.trim() !== '') : typeof message.project === 'string' && message.project ? [message.project] : null;
+						const state = await setActiveProjects(projects?.length ? projects : null);
 						clearProjectScopedData();
 						// Data preloaded for the previous scope must not be injected into a view opened later.
 						this._preloadedData = undefined;
@@ -839,6 +841,12 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 					}
 					if (message.command === 'getProjectScope') {
 						await webview.postMessage({ command: 'projectScopeChanged', ...getProjectScopeState() });
+						return;
+					}
+					// Order and custom colours: every view updates, and the data stays loaded.
+					if (message.command === 'setProjectPresentation') {
+						const state = await setProjectPresentation(message.order, message.customColors);
+						this.broadcastToWebviews({ command: 'projectScopeChanged', ...state });
 						return;
 					}
 

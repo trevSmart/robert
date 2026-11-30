@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getProjectColor, getProjectColorIndex, getProjectColors, hashProjectName, PROJECT_PALETTE, setProjectColorAssignments } from './projectColors';
+import { getDefaultProjectColor, getProjectColor, getProjectColorIndex, getProjectColors, hashProjectName, PROJECT_PALETTE, setProjectColorAssignments, setProjectColorOverrides } from './projectColors';
 
 describe('project colours (webview)', () => {
-	beforeEach(() => setProjectColorAssignments(null));
+	beforeEach(() => {
+		setProjectColorAssignments(null);
+		setProjectColorOverrides(null);
+	});
 
 	it('uses the index assigned by the host', () => {
 		setProjectColorAssignments({ DSS: 3, ABC: 0 });
@@ -19,6 +22,20 @@ describe('project colours (webview)', () => {
 	it('ignores out-of-range indices', () => {
 		setProjectColorAssignments({ DSS: 42 });
 		expect(getProjectColorIndex('DSS')).toBe(hashProjectName('DSS') % PROJECT_PALETTE.length);
+	});
+
+	it('lets a custom colour replace the palette colour', () => {
+		setProjectColorAssignments({ DSS: 0 });
+		setProjectColorOverrides({ DSS: '#abc' });
+		expect(getProjectColor('DSS')).toBe('#aabbcc');
+		expect(getDefaultProjectColor('DSS')).toBe(PROJECT_PALETTE[0]);
+		expect(getProjectColors('DSS').marker).toBe('#aabbcc');
+	});
+
+	it('ignores a custom colour that is not a hex', () => {
+		setProjectColorAssignments({ DSS: 1 });
+		setProjectColorOverrides({ DSS: 'coral' });
+		expect(getProjectColor('DSS')).toBe(PROJECT_PALETTE[1]);
 	});
 
 	it('derives the tint and border from the marker colour', () => {

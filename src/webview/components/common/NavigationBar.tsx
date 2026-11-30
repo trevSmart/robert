@@ -314,7 +314,7 @@ const ViewActionsMenu: React.FC<{ actions: ViewAction[]; onAction: (action: View
 	};
 
 	return (
-		<div ref={containerRef} style={{ position: 'relative', display: 'flex', flex: 'none', marginLeft: 'auto' }}>
+		<div ref={containerRef} data-nav-actions="" style={{ position: 'relative', display: 'flex', flex: 'none', marginLeft: 'auto' }}>
 			<NavOverflowBtn
 				ref={buttonRef}
 				type="button"
@@ -576,6 +576,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ activeSection, onSectionC
 
 	return (
 		<div
+			data-navigation-bar=""
 			style={{
 				display: 'flex',
 				borderBottom: '1px solid var(--vscode-panel-border)',
@@ -700,9 +701,9 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ activeSection, onSectionC
 						whiteSpace: 'nowrap'
 					}}
 				>
-					<div ref={measureTabsRef} style={{ display: 'inline-flex' }}>
+					<div ref={measureTabsRef} data-nav-tabs-measure="" style={{ display: 'inline-flex' }}>
 						{tabs.map(({ id, label, Icon, iconOnly }) => (
-							<button key={id} type="button" style={getTabStyles(false)}>
+							<button key={id} type="button" style={getTabStyles(id === activeSection)}>
 								<Icon />
 								{!iconOnly && <span>{label}</span>}
 							</button>

@@ -16,7 +16,9 @@ type Message = Record<string, unknown> & { command?: string };
 
 const REPLY_DELAY_MS = 180;
 
-let activeProject: string | null = null;
+let activeProjects: string[] | null = null;
+let projectOrder = [...PROJECTS];
+let customColors: Record<string, string> = {};
 let savedState: unknown;
 const recentlyViewed = [...RECENTLY_VIEWED];
 const favorites = [...FAVORITES];
@@ -25,12 +27,18 @@ function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
 	setTimeout(() => window.postMessage(message, '*'), delay);
 }
 
+function activeProjectList(): string[] {
+	return activeProjects ?? PROJECTS;
+}
+
 function projectScope() {
-	return { projects: PROJECTS, active: activeProject, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])) };
+	const projects = [...projectOrder.filter(project => PROJECTS.includes(project)), ...PROJECTS.filter(project => !projectOrder.includes(project))];
+	return { projects, active: activeProjects, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])), customColors: { ...customColors } };
 }
 
 function inScope(project: string | null | undefined): boolean {
-	return !activeProject || project === activeProject;
+	if (!project) return true;
+	return activeProjectList().includes(project);
 }
 
 function storyIterationRef(story: UserStory): string | undefined {
@@ -42,8 +50,8 @@ function scopedStories(): UserStory[] {
 }
 
 function iterations() {
-	// Like the Jira service: a sprint's projects are those of the issues in scope.
-	return ITERATIONS.filter(iteration => !activeProject || iteration.projects.includes(activeProject)).map(iteration => (activeProject ? { ...iteration, project: activeProject, projects: [activeProject] } : iteration));
+	const scope = new Set(activeProjectList());
+	return ITERATIONS.filter(iteration => iteration.projects.some(project => scope.has(project)));
 }
 
 function teamMembers(iterationId: unknown) {
@@ -121,10 +129,32 @@ function handle(message: Message): void {
 		case 'getProjectScope':
 			reply({ command: 'projectScopeChanged', ...projectScope() }, 0);
 			return;
-		case 'setActiveProject':
-			activeProject = typeof message.project === 'string' && PROJECTS.includes(message.project) ? message.project : null;
+		case 'setActiveProject': {
+			if (Array.isArray(message.projects)) {
+				const picked = message.projects.filter((project): project is string => typeof project === 'string' && PROJECTS.includes(project));
+				activeProjects = !picked.length || picked.length >= PROJECTS.length ? null : PROJECTS.filter(project => picked.includes(project));
+			} else if (typeof message.project === 'string' && PROJECTS.includes(message.project)) {
+				activeProjects = [message.project];
+			} else {
+				activeProjects = null;
+			}
 			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
 			return;
+		}
+		case 'setProjectPresentation': {
+			if (Array.isArray(message.order)) {
+				const order = message.order.filter((project): project is string => typeof project === 'string' && PROJECTS.includes(project));
+				projectOrder = [...order, ...PROJECTS.filter(project => !order.includes(project))];
+			}
+			if (message.customColors && typeof message.customColors === 'object') {
+				customColors = {};
+				for (const [project, color] of Object.entries(message.customColors as Record<string, unknown>)) {
+					if (typeof color === 'string' && PROJECTS.includes(project)) customColors[project] = color;
+				}
+			}
+			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
+			return;
+		}
 		case 'loadIterations':
 			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
 			return;

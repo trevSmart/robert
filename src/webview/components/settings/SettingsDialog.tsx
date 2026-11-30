@@ -8,6 +8,7 @@ import Select from '../common/Select';
 import SegmentedControl from '../common/SegmentedControl';
 import Checkbox from '../common/Checkbox';
 import ProjectListInput from './ProjectListInput';
+import ProviderPicker from './ProviderPicker';
 import { dirtyDraft, draftKey, normalizeDraftValue, pendingConnection, pendingSettingWrites, sameSettingValue, withDrafts, type CredentialDraft, type CredentialDrafts, type PendingConnection, type SettingDraft, type SettingDrafts } from '../../utils/settingsDrafts';
 
 /**
@@ -33,14 +34,6 @@ const PROVIDER_KEY = 'robert.provider';
 const PROVIDER_LABEL: Record<string, string> = { jira: 'Jira', rally: 'Rally' };
 /** Group holding the connection settings (and credential) of each provider. */
 const PROVIDER_GROUP: Record<string, string> = { jira: 'Jira Cloud', rally: 'Rally' };
-
-/** Brand mark shown before the provider name. */
-const ProviderLogo = styled.img`
-	width: 14px;
-	height: 14px;
-	flex: none;
-	object-fit: contain;
-`;
 
 function providerLogoUri(provider: string): string | undefined {
 	if (provider === 'jira') return window.jiraLogoUri;
@@ -596,16 +589,8 @@ function SettingRow({ field, pendingField, scope, singleScope, status, draft, mo
 	if (field.type === 'boolean') {
 		control = <Checkbox id={id} checked={Boolean(shownValue)} disabled={readOnly} onChange={event => pick(event.target.checked)} />;
 	} else if (field.key === PROVIDER_KEY && field.enum) {
-		const options = field.enum.map(value => {
-			const logo = providerLogoUri(value);
-			return {
-				value,
-				label: PROVIDER_LABEL[value] ?? value,
-				disabled: readOnly,
-				iconElement: logo ? <ProviderLogo src={logo} alt="" /> : undefined
-			};
-		});
-		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={pick} ariaLabel={field.label} />;
+		const options = field.enum.map(value => ({ value, label: PROVIDER_LABEL[value] ?? value, logo: providerLogoUri(value) }));
+		control = <ProviderPicker id={id} options={options} value={String(shownValue ?? field.enum[0])} disabled={readOnly} onChange={pick} ariaLabel={field.label} />;
 	} else if (PROJECT_LIST_KEYS.has(field.key)) {
 		control = <ProjectListInput id={id} value={ownValue} inherited={inherited} uppercase={field.key === JIRA_PROJECT_KEY} readOnly={readOnly} label={field.label} onChange={value => onChange(field, value)} />;
 	} else if (field.enum) {

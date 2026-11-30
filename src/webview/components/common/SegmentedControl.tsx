@@ -23,7 +23,7 @@ interface SegmentedControlProps {
 	compact?: boolean;
 }
 
-/** A row of mutually exclusive buttons (radio group), for short choices like the provider, the scope or a view mode. */
+/** A row of mutually exclusive buttons (radio group), for short choices like the scope or a view mode. */
 export default function SegmentedControl({ id, options, value, ariaLabel, onChange, compact = false }: SegmentedControlProps) {
 	const enabled = options.filter(option => !option.disabled);
 	return (

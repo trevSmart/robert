@@ -2,7 +2,7 @@
 	"name": "robert",
 	"displayName": "Robert",
 	"description": "For internal use only.",
-	"version": "0.7.25",
+	"version": "0.7.26",
 	"type": "commonjs",
 	"icon": "resources/icons/robert-logo.png",
 	"publisher": "trevSmart",

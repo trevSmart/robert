@@ -1,0 +1,214 @@
+/**
+ * Simulated extension host for the browser preview.
+ *
+ * Inside VS Code (or the standalone app) the webview talks to the host through
+ * `acquireVsCodeApi().postMessage(...)` and receives replies as `message` events. Here the API is
+ * replaced by this module: each request is answered from the sample data in `fixtures.ts`, after
+ * a short delay so loading states still show. Requests it doesn't know are logged and ignored.
+ *
+ * Preview only: never imported by the extension or the standalone app.
+ */
+import { CURRENT_USER, DEFECTS, discussionsOf, FAVORITES, ITERATIONS, PEOPLE, PROJECTS, RECENTLY_VIEWED, searchItems, tasksOf, testCasesOf, USER_STORIES } from './fixtures';
+import type { UserStory } from '../../types/rally';
+
+type Message = Record<string, unknown> & { command?: string };
+
+const REPLY_DELAY_MS = 180;
+
+let activeProject: string | null = null;
+let savedState: unknown;
+const recentlyViewed = [...RECENTLY_VIEWED];
+const favorites = [...FAVORITES];
+
+function reply(message: Record<string, unknown>, delay = REPLY_DELAY_MS): void {
+	setTimeout(() => window.postMessage(message, '*'), delay);
+}
+
+function projectScope() {
+	return { projects: PROJECTS, active: activeProject, colors: Object.fromEntries(PROJECTS.map((project, index) => [project, index])) };
+}
+
+function inScope(project: string | null | undefined): boolean {
+	return !activeProject || project === activeProject;
+}
+
+function storyIterationRef(story: UserStory): string | undefined {
+	return (story.iteration as { _ref?: string } | null)?._ref;
+}
+
+function scopedStories(): UserStory[] {
+	return USER_STORIES.filter(story => inScope(story.project));
+}
+
+function iterations() {
+	return ITERATIONS.filter(iteration => !activeProject || iteration.projects.includes(activeProject));
+}
+
+function teamMembers(iterationId: unknown) {
+	const sprint = ITERATIONS.find(iteration => iteration.objectId === String(iterationId ?? '')) ?? ITERATIONS.find(iteration => iteration.state === 'Active');
+	const stories = scopedStories().filter(story => sprint && storyIterationRef(story) === sprint._ref);
+	return PEOPLE.map(name => {
+		const own = stories.filter(story => story.owner === name);
+		const totalHours = own.reduce((sum, story) => sum + story.taskEstimateTotal, 0);
+		const completedHours = own.reduce((sum, story) => sum + (story.taskEstimateTotal - story.toDo), 0);
+		return {
+			name,
+			progress: { completedHours, totalHours, percentage: totalHours ? Math.round((completedHours / totalHours) * 100) : 0, source: 'preview', userStoriesCount: own.length }
+		};
+	});
+}
+
+function velocity() {
+	return [...iterations()]
+		.filter(iteration => iteration.state !== 'Future')
+		.reverse()
+		.map(iteration => {
+			const stories = scopedStories().filter(story => storyIterationRef(story) === iteration._ref);
+			return {
+				sprintName: iteration.name,
+				points: stories.reduce((sum, story) => sum + story.taskEstimateTotal, 0),
+				completedStories: stories.filter(story => story.scheduleState === 'Completed').length
+			};
+		});
+}
+
+function handle(message: Message): void {
+	const command = message.command;
+	switch (command) {
+		case 'webviewReady':
+			reply({ command: 'devModeInit', devMode: true, debugMode: false }, 0);
+			return;
+		case 'getState':
+			if (savedState) reply({ command: 'restoreState', state: savedState }, 0);
+			return;
+		case 'saveState':
+			savedState = message.state;
+			return;
+		case 'getViewActions':
+			reply({ command: 'viewActions', actions: ['settings'] }, 0);
+			return;
+		case 'getProjectScope':
+			reply({ command: 'projectScopeChanged', ...projectScope() }, 0);
+			return;
+		case 'setActiveProject':
+			activeProject = typeof message.project === 'string' && PROJECTS.includes(message.project) ? message.project : null;
+			reply({ command: 'projectScopeChanged', ...projectScope() }, 60);
+			return;
+		case 'loadIterations':
+			reply({ command: 'iterationsLoaded', iterations: iterations(), currentUser: CURRENT_USER, holidays: [], collaborationEnabled: false, provider: 'jira', projectScope: projectScope(), devMode: true, debugMode: false });
+			return;
+		case 'getJiraCurrentUser':
+			reply({ command: 'jiraCurrentUser', user: CURRENT_USER });
+			return;
+		case 'loadHolidaysForYear':
+			reply({ command: 'holidaysLoaded', holidays: [], year: message.year, country: message.country });
+			return;
+		case 'loadUserStories': {
+			const filter = message.portfolioFilter as { project?: string; sprint?: string } | undefined;
+			let stories = scopedStories();
+			if (typeof message.iteration === 'string') stories = stories.filter(story => storyIterationRef(story) === message.iteration);
+			if (filter?.project) stories = stories.filter(story => story.project === filter.project);
+			if (filter?.sprint) stories = stories.filter(story => storyIterationRef(story) === filter.sprint);
+			reply({ command: 'userStoriesLoaded', userStories: stories, hasMore: false, offset: Number(message.offset ?? 0), totalCount: stories.length, iteration: message.iteration ?? null, portfolioFilter: filter ?? null });
+			return;
+		}
+		case 'loadDefects': {
+			const defects = DEFECTS.filter(defect => inScope(defect.project));
+			reply({ command: 'defectsLoaded', defects, hasMore: false, offset: 0, totalCount: defects.length });
+			return;
+		}
+		case 'loadTasks': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryId);
+			reply({ command: 'tasksLoaded', tasks: story ? tasksOf(story) : [], userStoryId: message.userStoryId });
+			return;
+		}
+		case 'loadUserStoryTests': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryId);
+			reply({ command: 'userStoryTestsLoaded', testCases: story ? testCasesOf(story) : [], userStoryId: message.userStoryId });
+			return;
+		}
+		case 'loadUserStoryDefects': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryId);
+			const defects = story?.defectsCount ? DEFECTS.filter(defect => defect.project === story.project).slice(0, story.defectsCount) : [];
+			reply({ command: 'userStoryDefectsLoaded', defects, userStoryId: message.userStoryId });
+			return;
+		}
+		case 'loadUserStoryDiscussions': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryId);
+			reply({ command: 'userStoryDiscussionsLoaded', discussions: story ? discussionsOf(story) : [], userStoryId: message.userStoryId });
+			return;
+		}
+		case 'getUserStoryRevisionsCount': {
+			const story = USER_STORIES.find(candidate => candidate.objectId === message.userStoryObjectId);
+			reply({ type: 'revisionsCountLoaded', objectId: message.userStoryObjectId, count: story?.revisionsCount ?? 0 });
+			return;
+		}
+		case 'loadUserStoryByObjectId':
+			reply({ command: 'userStoryByObjectIdLoaded', userStory: USER_STORIES.find(story => story.objectId === message.objectId) ?? null, objectId: message.objectId });
+			return;
+		case 'loadDefectByObjectId':
+			reply({ command: 'defectByObjectIdLoaded', defect: DEFECTS.find(defect => defect.objectId === message.objectId) ?? null, objectId: message.objectId });
+			return;
+		case 'loadTeamMembers': {
+			const members = teamMembers(message.iterationId);
+			reply({ command: 'teamMembersLoaded', teamMembers: members.filter(member => member.progress.userStoriesCount > 0), iterationId: message.iterationId });
+			reply({ command: 'teamMembersOtherLoaded', teamMembers: members.filter(member => member.progress.userStoriesCount === 0), iterationId: message.iterationId }, REPLY_DELAY_MS * 2);
+			return;
+		}
+		case 'loadVelocityData':
+			reply({ command: 'velocityDataLoaded', velocityData: velocity() });
+			return;
+		case 'globalSearch': {
+			const results = searchItems(String(message.term ?? '')).filter(item => inScope(item.project));
+			reply({ command: 'globalSearchResults', results, hasMore: false, term: message.term });
+			return;
+		}
+		case 'getRecentlyViewedItems':
+			reply({ command: 'recentlyViewedItemsLoaded', items: recentlyViewed });
+			return;
+		case 'recordRecentlyViewedItem': {
+			const item = message.item as (typeof recentlyViewed)[number] | undefined;
+			if (item) {
+				const index = recentlyViewed.findIndex(existing => existing.objectId === item.objectId && existing.type === item.type);
+				if (index >= 0) recentlyViewed.splice(index, 1);
+				recentlyViewed.unshift({ ...item, viewedAt: Date.now() });
+			}
+			reply({ command: 'recentlyViewedItemsLoaded', items: recentlyViewed }, 0);
+			return;
+		}
+		case 'getFavoriteItems':
+			reply({ command: 'favoriteItemsLoaded', items: favorites });
+			return;
+		case 'toggleFavoriteItem': {
+			const item = message.item as (typeof favorites)[number] | undefined;
+			if (item) {
+				const index = favorites.findIndex(existing => existing.objectId === item.objectId && existing.type === item.type);
+				if (index >= 0) favorites.splice(index, 1);
+				else favorites.unshift({ ...item, favoritedAt: Date.now() });
+			}
+			reply({ command: 'favoriteItemsLoaded', items: favorites }, 0);
+			return;
+		}
+		case 'loadCustomEvents':
+			reply({ command: 'customEventsLoaded', events: [] });
+			return;
+		case 'logDebug':
+		case 'webviewFocusChanged':
+			return;
+		default:
+			// eslint-disable-next-line no-console -- the browser console is the preview's only log
+			console.info(`[Robert preview] No simulated reply for "${String(command ?? message.type)}"`, message);
+	}
+}
+
+/** Installs `acquireVsCodeApi` so the webview finds a host. Call before the app is imported. */
+export function installMockHost(): void {
+	let state: unknown;
+	window.acquireVsCodeApi = () => ({
+		postMessage: (message: Record<string, unknown>) => handle(message as Message),
+		setState: (next: unknown) => {
+			state = next;
+		},
+		getState: () => state
+	});
+}

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import type { AboutModel, CredentialFieldModel, SettingFieldModel, SettingsResultMessage, SettingsScope, SettingsStateMessage } from '../../../settings/protocol';
 import { getVsCodeApi } from '../../utils/vscodeApi';
+import { getInputBorderColor, isLightTheme } from '../../utils/themeColors';
 import Select from '../common/Select';
 
 /**
@@ -105,13 +106,14 @@ const Header = styled.div`
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 14px 18px 0;
+	padding: 16px 20px 4px;
 `;
 
+/* Design system: settings-title (16px / 500). */
 const Title = styled.h2`
 	margin: 0;
 	font-size: 16px;
-	font-weight: 600;
+	font-weight: 500;
 	flex: 1;
 `;
 
@@ -121,7 +123,7 @@ const IconButton = styled.button`
 	color: var(--vscode-foreground);
 	width: 28px;
 	height: 28px;
-	border-radius: 4px;
+	border-radius: 3px;
 	cursor: pointer;
 	font-size: 18px;
 	line-height: 1;
@@ -133,24 +135,29 @@ const IconButton = styled.button`
 	}
 `;
 
+/* Design system: NavigationTabs (sub-tabs). */
 const SectionTabs = styled.div`
 	display: flex;
-	gap: 4px;
-	padding: 10px 18px 0;
+	padding: 0 12px;
 	border-bottom: 1px solid var(--vscode-panel-border);
 	overflow-x: auto;
 `;
 
-const SectionTab = styled.button<{ $active: boolean }>`
+const SectionTab = styled.button<{ $active: boolean; $light: boolean }>`
 	border: none;
 	background: transparent;
-	padding: 6px 10px 7px;
-	font-size: 12.5px;
-	cursor: pointer;
-	color: ${p => (p.$active ? 'var(--vscode-tab-activeForeground)' : 'var(--vscode-tab-inactiveForeground)')};
+	padding: 10px 16px 6px;
+	font-size: 12.4px;
+	font-family: inherit;
+	cursor: ${p => (p.$active ? 'default' : 'pointer')};
+	color: ${p => (p.$active ? (p.$light ? '#1e1e1e' : 'var(--vscode-tab-activeForeground)') : p.$light ? '#333333' : 'var(--vscode-tab-inactiveForeground)')};
 	font-weight: ${p => (p.$active ? 600 : 400)};
-	border-bottom: 2px solid ${p => (p.$active ? 'var(--vscode-progressBar-background)' : 'transparent')};
+	border-bottom: 2px solid ${p => (p.$active ? (p.$light ? '#007acc' : 'var(--vscode-progressBar-background)') : 'transparent')};
 	margin-bottom: -1px;
+	transition: background-color 0.15s ease;
+	&:hover:not(:disabled) {
+		background: ${p => (p.$active ? 'transparent' : p.$light ? 'rgba(0, 123, 255, 0.05)' : 'rgba(255, 255, 255, 0.05)')};
+	}
 	&:disabled {
 		cursor: not-allowed;
 		opacity: 0.5;
@@ -163,8 +170,7 @@ const SectionTab = styled.button<{ $active: boolean }>`
 const ScopeBar = styled.div`
 	display: flex;
 	justify-content: center;
-	padding: 10px 18px;
-	border-bottom: 1px solid var(--vscode-panel-border);
+	padding: 10px 20px 12px;
 `;
 
 const ScopeLine = styled.div`
@@ -292,7 +298,7 @@ const Segmented = styled.div`
 	gap: 2px;
 	padding: 2px;
 	border: 1px solid var(--vscode-widget-border);
-	border-radius: 5px;
+	border-radius: 6px;
 	background: var(--vscode-input-background);
 	max-width: 100%;
 `;
@@ -302,9 +308,10 @@ const SegmentButton = styled.button<{ $active: boolean }>`
 	align-items: center;
 	gap: 6px;
 	border: none;
-	border-radius: 3px;
-	padding: 4px 14px;
-	font-size: 12.5px;
+	border-radius: 4px;
+	padding: 5px 14px;
+	font-size: 12.4px;
+	font-family: inherit;
 	cursor: pointer;
 	font-weight: ${p => (p.$active ? 600 : 400)};
 	background: ${p => (p.$active ? 'var(--vscode-button-background)' : 'transparent')};
@@ -342,79 +349,123 @@ const Body = styled.div`
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	padding: 4px 18px 18px;
+	padding: 4px 20px 24px;
 	overscroll-behavior: contain;
 `;
 
+/* Design system: section-label (12px / 300, 0.5px tracking) above a group card. */
 const GroupTitle = styled.h3`
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	margin: 20px 0 4px;
-	padding-bottom: 6px;
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
+	margin: 22px 0 8px;
+	padding-left: 7px;
+	font-size: 12px;
+	font-weight: 300;
+	letter-spacing: 0.5px;
 	color: var(--vscode-descriptionForeground);
-	border-bottom: 1px solid var(--vscode-panel-border);
 `;
 
-/** Settings under a group divider, indented from it. */
-const GroupContent = styled.div<{ $indented: boolean }>`
-	padding: 0 ${p => (p.$indented ? '14px' : '0')};
+/* Design system: SettingRow group, a card (card-bg, panel border, radius-md) with divided rows. */
+const GroupCard = styled.div<{ $light: boolean }>`
+	margin-top: 16px;
+	background: ${p => (p.$light ? 'rgba(0, 0, 0, 0.01)' : 'rgba(0, 0, 0, 0.1)')};
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 6px;
+	${GroupTitle} + & {
+		margin-top: 0;
+	}
 `;
 
+/** One setting: title and description on the left, the control on the right (below it when narrow). */
 const Row = styled.div`
-	padding: 10px 0;
+	container-type: inline-size;
+	& + & {
+		border-top: 1px solid var(--vscode-panel-border);
+	}
+`;
+
+const RowLayout = styled.div`
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 24px;
+	padding: 14px 16px;
+`;
+
+const RowInfo = styled.div`
+	flex: 2 1 240px;
+	min-width: 0;
+`;
+
+/* Right of the info when there is room; on its own line, full width and left-aligned, when not. */
+const RowControl = styled.div<{ $wide?: boolean }>`
+	flex: 1 1 ${p => (p.$wide ? '300px' : '200px')};
+	min-width: 0;
+	display: flex;
+	justify-content: flex-end;
+	@container (max-width: 560px) {
+		justify-content: flex-start;
+	}
+`;
+
+/** Notes under the whole row (save status, overrides). */
+const RowNotes = styled.div`
+	flex-basis: 100%;
+	&:empty {
+		display: none;
+	}
 `;
 
 const RowHead = styled.div`
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	flex-wrap: wrap;
 `;
 
+/* The setting's name: body text at 500 so it leads the row. */
 const Label = styled.label`
+	font-size: 13px;
 	font-weight: 500;
-	font-size: 11px;
+	color: var(--vscode-foreground);
 `;
 
+/* Design system: tag (11px, radius-pill). */
 const Badge = styled.span<{ $tone?: 'info' | 'warning' | 'muted' }>`
-	font-size: 10.5px;
-	padding: 1px 6px;
-	border-radius: 8px;
+	font-size: 11px;
+	font-weight: 400;
+	padding: 1px 8px;
+	border-radius: 10px;
 	background: ${p => (p.$tone === 'warning' ? 'var(--vscode-inputValidation-warningBackground)' : p.$tone === 'info' ? 'var(--vscode-badge-background)' : 'transparent')};
 	color: ${p => (p.$tone === 'info' ? 'var(--vscode-badge-foreground)' : 'var(--vscode-descriptionForeground)')};
 	border: 1px solid ${p => (p.$tone === 'warning' ? 'var(--vscode-inputValidation-warningBorder)' : p.$tone === 'muted' ? 'var(--vscode-widget-border)' : 'transparent')};
 `;
 
-const Spacer = styled.span`
-	flex: 1;
-`;
-
+/* Design system: description (12px / 300, line-height 1.3–1.45). */
 const Description = styled.div`
 	color: var(--vscode-descriptionForeground);
 	font-size: 12px;
-	margin: 2px 0 6px;
+	font-weight: 300;
+	line-height: 1.45;
+	margin-top: 4px;
 `;
 
 const Note = styled.div<{ $tone?: 'error' | 'warning' }>`
-	font-size: 11.5px;
-	margin-top: 4px;
+	font-size: 12px;
+	line-height: 1.4;
+	margin-top: 2px;
 	color: ${p => (p.$tone === 'error' ? 'var(--vscode-errorForeground)' : 'var(--vscode-descriptionForeground)')};
 `;
 
+/* Design system: FormField input (6 × 8 px, 13px, radius-sm, input-border-strong). */
 const Input = styled.input`
 	width: 100%;
 	box-sizing: border-box;
-	padding: 5px 8px;
+	padding: 6px 8px;
+	font-family: inherit;
 	font-size: 13px;
 	background: var(--vscode-input-background);
 	color: var(--vscode-input-foreground);
-	border: 1px solid var(--vscode-input-border);
-	border-radius: 2px;
+	border: 1px solid ${() => getInputBorderColor()};
+	border-radius: 3px;
 	&::placeholder {
 		color: var(--vscode-input-placeholderForeground);
 	}
@@ -430,6 +481,8 @@ const Input = styled.input`
 const Checkbox = styled.input`
 	margin: 0;
 	flex: none;
+	width: 16px;
+	height: 16px;
 	cursor: pointer;
 	&:disabled {
 		cursor: default;
@@ -440,18 +493,23 @@ const InlineControls = styled.div`
 	display: flex;
 	gap: 8px;
 	align-items: center;
-	flex-wrap: wrap;
+	width: 100%;
 	& > input {
-		flex: 1 1 220px;
+		flex: 1 1 auto;
+		min-width: 0;
 		width: auto;
 	}
 `;
 
+/* Design system: Button (13px / 400, 6 × 14 px, radius-sm). */
 const Button = styled.button<{ $secondary?: boolean }>`
-	font-size: 12.5px;
-	padding: 5px 12px;
+	flex: none;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	padding: 6px 14px;
 	border: none;
-	border-radius: 2px;
+	border-radius: 3px;
 	cursor: pointer;
 	background: ${p => (p.$secondary ? 'var(--vscode-button-secondaryBackground)' : 'var(--vscode-button-background)')};
 	color: ${p => (p.$secondary ? 'var(--vscode-button-secondaryForeground)' : 'var(--vscode-button-foreground)')};
@@ -469,7 +527,7 @@ const Button = styled.button<{ $secondary?: boolean }>`
 `;
 
 const Footer = styled.div`
-	padding: 10px 18px;
+	padding: 12px 20px;
 	border-top: 1px solid var(--vscode-panel-border);
 	font-size: 11.5px;
 	color: var(--vscode-descriptionForeground);
@@ -579,14 +637,13 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 
 	let control: React.ReactNode;
 	if (field.type === 'boolean') {
-		// Rendered in the row head, next to its label.
-		control = null;
+		control = <Checkbox id={id} type="checkbox" checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />;
 	} else if (field.key === PROVIDER_KEY && field.enum) {
 		const options = field.enum.map(value => ({ value, label: PROVIDER_LABEL[value] ?? value, disabled: readOnly }));
 		control = <SegmentedControl id={id} options={options} value={String(shownValue ?? field.enum[0])} onChange={value => onSave(field, value)} ariaLabel={field.label} />;
 	} else if (field.enum) {
 		const options = field.enum.map((value, index) => ({ value, label: field.enumDescriptions?.[index] ? `${value} — ${field.enumDescriptions[index]}` : value }));
-		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={value => onSave(field, value)} ariaLabel={field.label} disabled={readOnly} />;
+		control = <Select id={id} value={String(shownValue ?? field.enum[0])} options={options} onChange={value => onSave(field, value)} ariaLabel={field.label} disabled={readOnly} maxWidth="100%" />;
 	} else {
 		const isNumber = field.type === 'number' || field.type === 'integer';
 		control = (
@@ -620,30 +677,35 @@ function SettingRow({ field, scope, singleScope, status, pendingValue, onSave, o
 		);
 	}
 
+	const isText = field.type !== 'boolean' && !field.enum;
 	return (
 		<Row>
-			<RowHead>
-				{field.type === 'boolean' && <Checkbox id={id} type="checkbox" checked={Boolean(shownValue)} disabled={readOnly} onChange={event => onSave(field, event.target.checked)} />}
-				{field.key === PROVIDER_KEY ? <Label as="span">{field.label}</Label> : <Label htmlFor={id}>{field.label}</Label>}
-				{field.description && <InfoTip label={`About ${field.label}`} text={field.description} />}
-				<Spacer />
-				{readOnly ? (
-					<LinkButton type="button" onClick={onSwitchToUser} title="Show User settings, where this setting can be changed">
-						Edit in User
-					</LinkButton>
-				) : (
-					hasScopeValue && (
-						<LinkButton type="button" onClick={() => onSave(field, null)} title={singleScope ? 'Remove the value (use the environment variable or the default)' : `Remove the value from ${SCOPE_LABEL[scope]} settings`}>
-							Reset
-						</LinkButton>
-					)
-				)}
-			</RowHead>
-			{control}
-			{readOnly && <Note>Only in User settings: it applies to every workspace. Showing the value in effect.</Note>}
-			{overriddenBy !== undefined && <Note $tone="warning">This workspace overrides it with: {formatValue(overriddenBy)}</Note>}
-			{changedElsewhere && <Note $tone="warning">Changed outside this dialog while you were editing (now: {formatValue(scopeValue)}). Saving keeps your text.</Note>}
-			<StatusNote status={status} />
+			<RowLayout>
+				<RowInfo>
+					<RowHead>
+						{field.key === PROVIDER_KEY ? <Label as="span">{field.label}</Label> : <Label htmlFor={id}>{field.label}</Label>}
+						{readOnly ? (
+							<LinkButton type="button" onClick={onSwitchToUser} title="Show User settings, where this setting can be changed">
+								Edit in User
+							</LinkButton>
+						) : (
+							hasScopeValue && (
+								<LinkButton type="button" onClick={() => onSave(field, null)} title={singleScope ? 'Remove the value (use the environment variable or the default)' : `Remove the value from ${SCOPE_LABEL[scope]} settings`}>
+									Reset
+								</LinkButton>
+							)
+						)}
+					</RowHead>
+					{field.description && <Description>{field.description}</Description>}
+				</RowInfo>
+				<RowControl $wide={isText}>{control}</RowControl>
+				<RowNotes>
+					{readOnly && <Note>Only in User settings: it applies to every workspace. Showing the value in effect.</Note>}
+					{overriddenBy !== undefined && <Note $tone="warning">This workspace overrides it with: {formatValue(overriddenBy)}</Note>}
+					{changedElsewhere && <Note $tone="warning">Changed outside this dialog while you were editing (now: {formatValue(scopeValue)}). Saving keeps your text.</Note>}
+					<StatusNote status={status} />
+				</RowNotes>
+			</RowLayout>
 		</Row>
 	);
 }
@@ -680,39 +742,46 @@ function CredentialRow({ credential, status, onStore, onClear }: CredentialRowPr
 
 	return (
 		<Row>
-			<RowHead>
-				<Label htmlFor={id}>{credential.label}</Label>
-				<InfoTip label={`About ${credential.label}`} text={`Saved in the OS keychain for ${credential.connectionLabel}, never in a settings file. Every workspace that uses this connection shares it.`} />
-				{sourceBadge}
-				<Spacer />
-				{credential.stored && (
-					<LinkButton type="button" onClick={() => onClear(credential)} title="Remove it from the OS keychain">
-						Remove
-					</LinkButton>
-				)}
-			</RowHead>
-			{disabled && <Description>{credential.incompleteReason}</Description>}
-			<InlineControls>
-				<Input
-					id={id}
-					type="password"
-					autoComplete="off"
-					spellCheck={false}
-					disabled={disabled}
-					value={value}
-					placeholder={credential.stored ? '•••••••• (stored — type a new one to replace it)' : 'Paste the value'}
-					onChange={event => setValue(event.target.value)}
-					onKeyDown={event => {
-						if (event.key === 'Enter') submit();
-					}}
-				/>
-				<Button type="button" disabled={disabled || !value.trim() || status?.state === 'saving'} onClick={submit}>
-					{credential.stored ? 'Replace' : 'Save'}
-				</Button>
-			</InlineControls>
-			{credential.source === 'legacySetting' && <Note $tone="warning">Robert found this credential in plain text in settings.json. Save it here to move it to the OS keychain.</Note>}
-			{credential.source === 'env' && <Note>Using {credential.envVar} from the environment. A value saved here takes precedence.</Note>}
-			<StatusNote status={status} />
+			<RowLayout>
+				<RowInfo>
+					<RowHead>
+						<Label htmlFor={id}>{credential.label}</Label>
+						{sourceBadge}
+						{credential.stored && (
+							<LinkButton type="button" onClick={() => onClear(credential)} title="Remove it from the OS keychain">
+								Remove
+							</LinkButton>
+						)}
+					</RowHead>
+					<Description>{disabled ? credential.incompleteReason : `Saved in the OS keychain for ${credential.connectionLabel}, never in a settings file. Every workspace that uses this connection shares it.`}</Description>
+				</RowInfo>
+				<RowControl $wide>
+					<InlineControls>
+						<Input
+							id={id}
+							type="password"
+							autoComplete="off"
+							spellCheck={false}
+							disabled={disabled}
+							value={value}
+							placeholder={credential.stored ? '•••••••• (stored)' : 'Paste the value'}
+							title={credential.stored ? 'Type a new value to replace the stored one' : undefined}
+							onChange={event => setValue(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === 'Enter') submit();
+							}}
+						/>
+						<Button type="button" disabled={disabled || !value.trim() || status?.state === 'saving'} onClick={submit}>
+							{credential.stored ? 'Replace' : 'Save'}
+						</Button>
+					</InlineControls>
+				</RowControl>
+				<RowNotes>
+					{credential.source === 'legacySetting' && <Note $tone="warning">Robert found this credential in plain text in settings.json. Save it here to move it to the OS keychain.</Note>}
+					{credential.source === 'env' && <Note>Using {credential.envVar} from the environment. A value saved here takes precedence.</Note>}
+					<StatusNote status={status} />
+				</RowNotes>
+			</RowLayout>
 		</Row>
 	);
 }
@@ -875,6 +944,7 @@ export function SettingsDialog() {
 
 	if (!open) return null;
 
+	const lightTheme = isLightTheme();
 	const host = state?.host;
 	const singleScope = host?.kind === 'standalone';
 	const providerField = state?.fields.find(field => field.key === PROVIDER_KEY);
@@ -989,7 +1059,7 @@ export function SettingsDialog() {
 					}}
 				>
 					{SECTIONS.map(entry => (
-						<SectionTab key={entry.id} id={tabId(entry.id)} type="button" role="tab" aria-selected={section === entry.id} aria-controls={panelId} tabIndex={section === entry.id ? 0 : -1} $active={section === entry.id} onClick={() => setSection(entry.id)}>
+						<SectionTab key={entry.id} id={tabId(entry.id)} type="button" role="tab" aria-selected={section === entry.id} aria-controls={panelId} tabIndex={section === entry.id ? 0 : -1} $active={section === entry.id} $light={lightTheme} onClick={() => setSection(entry.id)}>
 							{entry.label}
 						</SectionTab>
 					))}
@@ -1012,7 +1082,7 @@ export function SettingsDialog() {
 								<section key={group}>
 									{/* A group named like its tab needs no title of its own. */}
 									{group !== sectionLabel && <GroupTitle>{group}</GroupTitle>}
-									<GroupContent $indented={group !== sectionLabel}>
+									<GroupCard $light={lightTheme}>
 										{fields.map(field => (
 											<SettingRow
 												key={`${activeScope}:${field.key}`}
@@ -1035,7 +1105,7 @@ export function SettingsDialog() {
 												onClear={clearCredential}
 											/>
 										))}
-									</GroupContent>
+									</GroupCard>
 								</section>
 							);
 						})

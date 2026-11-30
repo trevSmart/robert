@@ -123,7 +123,7 @@ const Trigger = styled.button<{ $open: boolean }>`
 	box-sizing: border-box;
 	padding: 0 28px 0 9px;
 	font-size: 12.4px;
-	font-weight: 600;
+	font-weight: 500;
 	font-family: inherit;
 	text-align: left;
 	white-space: nowrap;
@@ -150,7 +150,7 @@ const SingleProject = styled.div`
 	box-sizing: border-box;
 	padding: 0 10px 0 9px;
 	font-size: 12.4px;
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 	border-radius: 6px;
 	color: var(--vscode-foreground);

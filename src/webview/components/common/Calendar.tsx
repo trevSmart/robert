@@ -1596,7 +1596,7 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 																	top: '50%',
 																	left: isFirstDay ? '6px' : '5px',
 																	display: 'inline-flex',
-																	gap: '2px',
+																	gap: '4px',
 																	transform: 'translateY(-50%)',
 																	pointerEvents: 'none',
 																	opacity: sprintBarsAnimated ? 1 : 0,
@@ -1604,7 +1604,10 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 																}}
 															>
 																{markerProjects.slice(0, 3).map(project => (
-																	<ProjectMarker key={project} project={project} size={Math.max(3, Math.round(barHeight - 4))} />
+																	// A white ring keeps the marker visible on a bar of a similar colour.
+																	<span key={project} style={{ display: 'inline-flex', borderRadius: '2px', boxShadow: '0 0 0 1px #ffffff' }}>
+																		<ProjectMarker project={project} size={Math.max(3, Math.round(barHeight - 4))} />
+																	</span>
 																))}
 															</span>
 														)}

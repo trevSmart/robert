@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolveReadinessTarget } from './metricsUtils';
 
-const sprint = (name: string, endDate = '2026-12-15T22:59:59.000Z') => ({ name, endDate });
+const sprint = (name: string, endDate = '2026-12-15T22:59:59.000Z') => ({ objectId: `id-${name}`, name, endDate });
 
 describe('resolveReadinessTarget', () => {
 	const current = sprint('Sprint 55 - IOP enero 2027');
@@ -30,15 +30,15 @@ describe('resolveReadinessTarget', () => {
 		expect(result.emptyMessage).toBe('No current or upcoming sprint found. Pick a sprint above.');
 	});
 
-	it('uses the explicitly selected sprint by name', () => {
-		const result = resolveReadinessTarget('Sprint 54 - IOP noviembre', iterations, next, current);
+	it('uses the explicitly selected sprint by id', () => {
+		const result = resolveReadinessTarget('id-Sprint 54 - IOP noviembre', iterations, next, current);
 		expect(result.target).toBe(older);
 		expect(result.notice).toBeNull();
 	});
 
 	it('reports a selected sprint that no longer exists', () => {
-		const result = resolveReadinessTarget('Sprint 1', iterations, next, current);
+		const result = resolveReadinessTarget('id-Sprint 1', iterations, next, current);
 		expect(result.target).toBeNull();
-		expect(result.emptyMessage).toBe('Sprint "Sprint 1" not found. Pick a sprint above.');
+		expect(result.emptyMessage).toBe('The selected sprint was not found. Pick a sprint above.');
 	});
 });

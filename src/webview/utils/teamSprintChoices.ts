@@ -7,12 +7,7 @@
  * first. Past sprints follow, most recent first.
  */
 
-export interface DatedIteration {
-	objectId: string;
-	name: string;
-	startDate: string;
-	endDate: string;
-}
+import { isIterationActive, type DatedIteration } from './sprintSections';
 
 function day(date: string): Date | null {
 	if (!date) return null;
@@ -20,16 +15,6 @@ function day(date: string): Date | null {
 	if (Number.isNaN(value.getTime())) return null;
 	value.setHours(0, 0, 0, 0);
 	return value;
-}
-
-/** Same rule as `findCurrentIteration` (webview) and `findTargetIteration` (host). */
-export function isIterationActive(iteration: DatedIteration, today: Date): boolean {
-	const start = day(iteration.startDate);
-	const end = day(iteration.endDate);
-	if (start && end) return today >= start && today <= end;
-	if (start) return today >= start;
-	if (end) return today <= end;
-	return false;
 }
 
 export interface TeamSprintChoices<T extends DatedIteration> {

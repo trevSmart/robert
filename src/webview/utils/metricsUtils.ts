@@ -303,12 +303,13 @@ export interface ReadinessTarget<T> {
  * Amb `selected === 'next'` es mostra el sprint següent; si encara no s'ha creat, es fa servir
  * el sprint actual (amb un avís) en lloc de deixar la card buida.
  */
-export function resolveReadinessTarget<T extends { name: string; endDate?: string | null }>(selected: string, iterations: T[], nextIteration: T | null, currentIteration: T | null): ReadinessTarget<T> {
+export function resolveReadinessTarget<T extends { objectId: string; name: string; endDate?: string | null }>(selected: string, iterations: T[], nextIteration: T | null, currentIteration: T | null): ReadinessTarget<T> {
 	const noStoriesIn = (it: T) => `No user stories in ${it.name}.`;
 
 	if (selected !== 'next') {
-		const target = iterations.find(it => it.name === selected) ?? null;
-		return target ? { target, notice: null, emptyMessage: noStoriesIn(target) } : { target: null, notice: null, emptyMessage: `Sprint "${selected}" not found. Pick a sprint above.` };
+		// Picked by id: sprint names repeat across projects.
+		const target = iterations.find(it => it.objectId === selected) ?? null;
+		return target ? { target, notice: null, emptyMessage: noStoriesIn(target) } : { target: null, notice: null, emptyMessage: 'The selected sprint was not found. Pick a sprint above.' };
 	}
 
 	if (nextIteration) {

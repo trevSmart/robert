@@ -14,6 +14,9 @@ import { menuPlacement, moveActiveIndex, typeaheadIndex, type MenuPlacement } fr
  * - The option list is portalled to <body> with `position: fixed`, because the webview content
  *   sits inside `overflow: hidden` containers and a transformed (Lenis smooth scroll) ancestor,
  *   which would clip it or break fixed positioning. It closes on outside scroll and resize.
+ * - Options can be grouped in sections (`section`): each one gets a small heading and a divider
+ *   from what comes before it, and is exposed as a `group` of the listbox. Headings are not
+ *   options, so keyboard navigation and type-ahead skip them.
  */
 
 export interface SelectOption<T extends string = string> {
@@ -23,6 +26,13 @@ export interface SelectOption<T extends string = string> {
 	title?: string;
 	/** Shown before the label, in the option and in the trigger when selected (e.g. a project marker). */
 	leading?: ReactNode;
+	/** Label of the trigger when this option is selected; defaults to `label` (e.g. "Sprint 95 (current)"). */
+	selectedLabel?: string;
+	/**
+	 * Heading of the section the option belongs to. Consecutive options with the same section are
+	 * listed under one heading, separated by a divider from the options before them.
+	 */
+	section?: string;
 }
 
 export interface SelectProps<T extends string = string> {
@@ -175,6 +185,46 @@ const Option = styled.li<{ $selected: boolean; $active: boolean }>`
 		css`
 			box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
 		`}
+`;
+
+/** A section of the list: heading + its options, with a divider above unless it opens the list. */
+const Section = styled.li<{ $divided: boolean }>`
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	${({ $divided }) =>
+		$divided &&
+		css`
+			margin-top: 6px;
+			padding-top: 6px;
+			border-top: 1px solid var(--vscode-panel-border);
+		`}
+`;
+
+const SectionHeading = styled.div`
+	padding: 4px 14px 3px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.6px;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	cursor: default;
+	user-select: none;
+`;
+
+const SectionList = styled.ul`
+	margin: 0;
+	padding: 0;
+	list-style: none;
+`;
+
+/** Divider before options without a section that follow a section. */
+const Divider = styled.li`
+	height: 0;
+	margin: 6px 0;
+	border-top: 1px solid var(--vscode-panel-border);
+	list-style: none;
 `;
 
 const ChevronDownIcon = () => (
@@ -364,6 +414,37 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 		}
 	};
 
+	// Consecutive options of the same section form a segment; options without one stay loose.
+	const segments: Array<{ section: string | undefined; indexes: number[] }> = [];
+	options.forEach((option, index) => {
+		const last = segments[segments.length - 1];
+		if (last && last.section === option.section) last.indexes.push(index);
+		else segments.push({ section: option.section, indexes: [index] });
+	});
+
+	const renderOption = (index: number) => {
+		const option = options[index];
+		return (
+			<Option
+				// Index in the key: labels/values coming from Rally (e.g. sprint names) are not guaranteed unique.
+				key={`${index}:${option.value}`}
+				id={optionId(index)}
+				role="option"
+				aria-selected={index === selectedIndex}
+				title={option.title ?? option.label}
+				$selected={index === selectedIndex}
+				$active={index === activeIndex}
+				// Keep focus on the trigger (it owns aria-activedescendant).
+				onMouseDown={event => event.preventDefault()}
+				onMouseMove={() => index !== activeIndex && setActiveIndex(index)}
+				onClick={() => commit(index)}
+			>
+				{option.leading}
+				<OptionLabel>{option.label}</OptionLabel>
+			</Option>
+		);
+	};
+
 	const menu =
 		open &&
 		createPortal(
@@ -383,25 +464,26 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 							{ top: 0, left: 0, visibility: 'hidden' }
 				}
 			>
-				{options.map((option, index) => (
-					<Option
-						// Index in the key: labels/values coming from Rally (e.g. sprint names) are not guaranteed unique.
-						key={`${index}:${option.value}`}
-						id={optionId(index)}
-						role="option"
-						aria-selected={index === selectedIndex}
-						title={option.title ?? option.label}
-						$selected={index === selectedIndex}
-						$active={index === activeIndex}
-						// Keep focus on the trigger (it owns aria-activedescendant).
-						onMouseDown={event => event.preventDefault()}
-						onMouseMove={() => index !== activeIndex && setActiveIndex(index)}
-						onClick={() => commit(index)}
-					>
-						{option.leading}
-						<OptionLabel>{option.label}</OptionLabel>
-					</Option>
-				))}
+				{segments.map((segment, segmentIndex) => {
+					const items = segment.indexes.map(renderOption);
+					if (segment.section === undefined) {
+						return (
+							<React.Fragment key={`plain-${segment.indexes[0]}`}>
+								{segmentIndex > 0 && <Divider role="separator" />}
+								{items}
+							</React.Fragment>
+						);
+					}
+					const headingId = `${triggerId}-section-${segment.indexes[0]}`;
+					return (
+						<Section key={`section-${segment.indexes[0]}`} role="group" aria-labelledby={headingId} $divided={segmentIndex > 0}>
+							<SectionHeading id={headingId} onMouseDown={event => event.preventDefault()}>
+								{segment.section}
+							</SectionHeading>
+							<SectionList role="none">{items}</SectionList>
+						</Section>
+					);
+				})}
 			</Menu>,
 			document.body
 		);
@@ -419,7 +501,7 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 				aria-activedescendant={expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined}
 				aria-label={ariaLabel}
 				disabled={disabled}
-				title={selectedOption ? (selectedOption.title ?? selectedOption.label) : undefined}
+				title={selectedOption ? (selectedOption.title ?? selectedOption.selectedLabel ?? selectedOption.label) : undefined}
 				onClick={() => (expanded ? closeMenu(true) : openMenu())}
 				onKeyDown={handleKeyDown}
 				$variant={variant}
@@ -427,7 +509,7 @@ function Select<T extends string = string>({ value, options, onChange, ariaLabel
 				style={{ ...(maxWidth ? { maxWidth } : {}), ...(typeof triggerStyle === 'function' ? triggerStyle(expanded) : triggerStyle) }}
 			>
 				{selectedOption?.leading}
-				<TriggerLabel>{selectedOption?.label ?? ''}</TriggerLabel>
+				<TriggerLabel>{selectedOption?.selectedLabel ?? selectedOption?.label ?? ''}</TriggerLabel>
 				<Chevron $open={expanded}>
 					<ChevronDownIcon />
 				</Chevron>

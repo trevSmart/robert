@@ -4,13 +4,13 @@ import { disposeChart, initChart, setChartOption } from '../../utils/echartsHelp
 import { isLightTheme } from '../../utils/themeColors';
 import type { StateDistribution, BlockedDistribution } from '../../utils/metricsUtils';
 import Select from '../common/Select';
-import { sprintOptionTitle, sprintProjectMarkers } from '../common/ProjectChip';
-import { iterationsSpanSeveralProjects } from '../../utils/iterationGroups';
+import { sprintSelectOptions } from '../common/sprintOptions';
 
 interface IterationOption {
 	objectId: string;
 	name: string;
 	startDate: string;
+	endDate: string;
 	project?: string | null;
 	projects?: string[];
 }
@@ -33,8 +33,6 @@ interface StateDistributionPieProps {
 const StateDistributionPie: React.FC<StateDistributionPieProps> = ({ data, blockedData = [], sprintName = 'Next Sprint', notice = null, emptyMessage = null, loading = false, selectedSprint = 'next', onSprintChange, iterations = [], showSelector = false }) => {
 	const chartRef = useRef<HTMLDivElement>(null);
 	const chartInstanceRef = useRef<echarts.ECharts | null>(null);
-	// With several projects in view, each sprint option carries its project's marker.
-	const showProjects = iterationsSpanSeveralProjects(iterations);
 
 	// Signatura estable del contingut: només canvia quan les dades canvien de veritat,
 	// no quan arriba una nova referència d'array amb el mateix contingut. Evita repintar
@@ -259,13 +257,7 @@ const StateDistributionPie: React.FC<StateDistributionPieProps> = ({ data, block
 					>
 						Sprint Readiness
 					</h3>
-					<Select
-						ariaLabel="Sprint"
-						maxWidth="240px"
-						value={selectedSprint}
-						options={[{ value: 'next', label: 'Next Sprint' }, ...iterations.map(it => ({ value: it.name, label: it.name, title: sprintOptionTitle(it.name, it, showProjects), leading: sprintProjectMarkers(it, showProjects) }))]}
-						onChange={sprint => onSprintChange?.(sprint)}
-					/>
+					<Select ariaLabel="Sprint" maxWidth="240px" value={selectedSprint} options={[{ value: 'next', label: 'Next Sprint' }, ...sprintSelectOptions(iterations, { value: it => it.objectId })]} onChange={sprint => onSprintChange?.(sprint)} />
 				</div>
 			)}
 			{notice && (

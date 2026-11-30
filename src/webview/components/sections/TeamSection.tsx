@@ -3,8 +3,7 @@ import type { SegmentOption } from '../common/SegmentedControl';
 import Avatar from '../common/Avatar';
 import SegmentedControl from '../common/SegmentedControl';
 import Select from '../common/Select';
-import { sprintOptionTitle, sprintProjectMarkers } from '../common/ProjectChip';
-import { iterationsSpanSeveralProjects } from '../../utils/iterationGroups';
+import { sprintSelectOptions } from '../common/sprintOptions';
 import { teamSprintChoices } from '../../utils/teamSprintChoices';
 import TeamMemberCard from './team/TeamMemberCard';
 import TeamMemberList from './team/TeamMemberList';
@@ -59,20 +58,13 @@ const VIEW_MODE_OPTIONS: SegmentOption[] = [
 const TeamSection: FC<TeamSectionProps> = ({ teamMembers, teamMembersLoading, teamMembersError, selectedTeamIteration, onTeamIterationChange, iterations, currentIteration, otherMembersLoading }) => {
 	const currentIterationName = currentIteration?.name ?? null;
 	// With several projects there are several current sprints (one per project, or overlapping
-	// Jira sprints): all of them are offered as current. The default one keeps the 'current' value
-	// (the host resolves it the same way); the others are picked by id. Past sprints follow.
+	// Jira sprints): all of them are listed under "Current". The default one keeps the 'current'
+	// value (the host resolves it the same way); the others are picked by id. Past sprints follow.
 	const { current: currentIterations, past: pastIterations } = teamSprintChoices(iterations, currentIteration);
-	const otherCurrentIterations = currentIterations.filter(it => it.objectId !== currentIteration?.objectId);
-
-	// With several projects in view, each sprint carries its project's marker: names alone don't
-	// say whose sprint it is.
-	const showProjects = iterationsSpanSeveralProjects([...currentIterations, ...pastIterations]);
-	const sprintOption = (it: Iteration, value: string, label: string) => ({ value, label, title: sprintOptionTitle(label, it, showProjects), leading: sprintProjectMarkers(it, showProjects) });
-	const currentLabel = `${currentIterationName || 'Current Sprint'} (current)`;
 	const sprintOptions = [
-		currentIteration ? sprintOption(currentIteration, 'current', currentLabel) : { value: 'current', label: currentLabel },
-		...otherCurrentIterations.map(it => sprintOption(it, it.objectId, `${it.name} (current)`)),
-		...pastIterations.map(it => sprintOption(it, it.objectId, it.name))
+		// No sprint running: the default selection still needs an option to show.
+		...(currentIteration ? [] : [{ value: 'current', label: 'Current Sprint' }]),
+		...sprintSelectOptions([...currentIterations, ...pastIterations], { value: it => (it.objectId === currentIteration?.objectId ? 'current' : it.objectId) })
 	];
 
 	// State for team member detail view

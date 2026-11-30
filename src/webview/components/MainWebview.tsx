@@ -655,7 +655,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [nextSprintName, setNextSprintName] = useState<string>('Next Sprint');
 	const [readinessNotice, setReadinessNotice] = useState<string | null>(null);
 	const [readinessEmptyMessage, setReadinessEmptyMessage] = useState<string | null>(null);
-	const [selectedReadinessSprint, setSelectedReadinessSprint] = useState<string>('next'); // 'next' or iteration name
+	const [selectedReadinessSprint, setSelectedReadinessSprint] = useState<string>('next'); // 'next' or iteration objectId
 	const [blockedDistribution, setBlockedDistribution] = useState<BlockedDistribution[]>([]);
 	const [defectsBySeverity, setDefectsBySeverity] = useState<DefectsBySeverity[]>([]);
 	const [defectsBySeverityLoading, setDefectsBySeverityLoading] = useState(false);
@@ -2893,7 +2893,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 													sprintIterations={iterations
 														.filter(it => {
 															const nextIter = findNextIteration(iterations);
-															if (nextIter && it.name === nextIter.name) {
+															if (nextIter && it.objectId === nextIter.objectId) {
 																return false;
 															}
 															return true;
@@ -2903,6 +2903,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 															objectId: it.objectId,
 															name: it.name,
 															startDate: it.startDate,
+															endDate: it.endDate,
 															project: it.project,
 															projects: it.projects
 														}))}

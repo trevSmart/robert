@@ -5,6 +5,8 @@
     "src/webview/logo.tsx",
     "src/webview/main.html",
     "src/webview/logo.html",
+    "src/webview/preview.html",
+    "src/webview/preview/preview.tsx",
     "test/runTest.ts",
     "test/suite/index.ts",
     ".vscode-test.js",

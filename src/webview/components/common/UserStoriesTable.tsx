@@ -4,6 +4,7 @@ import { type UserStory } from '../../../types/jira';
 import { useTableSort, type SortConfig } from '../../hooks/useTableSort';
 import { useColumnResize } from '../../hooks/useColumnResize';
 import { AvatarWithName } from './Avatar';
+import { ProjectChips } from './ProjectChip';
 
 // Icon components
 const TasksIcon = () => (
@@ -84,7 +85,8 @@ type ColumnKey = (typeof COLUMN_KEYS)[number];
 
 const INITIAL_WIDTHS: Record<ColumnKey, number> = {
 	formattedId: 110,
-	project: 90,
+	// Wide enough for a ProjectChip with a typical key (marker + 6–8 characters).
+	project: 140,
 	name: 320,
 	assignee: 160,
 	scheduleState: 130,
@@ -430,7 +432,7 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 										textOverflow: 'ellipsis'
 									}}
 								>
-									{userStory.project ?? '—'}
+									<ProjectChips projects={[userStory.project]} />
 								</td>
 								<td
 									style={{
@@ -536,7 +538,7 @@ const UserStoriesTable: React.FC<UserStoriesTableProps> = ({ userStories, loadin
 };
 
 /** Projects of a sprint: Jira sprints can span several projects (`projects`), Rally iterations have one. */
-const iterationProjectsLabel = (iteration: { project?: string | null; projects?: string[] }): string => (iteration.projects?.length ? iteration.projects.join(', ') : (iteration.project ?? ''));
+const iterationProjects = (iteration: { project?: string | null; projects?: string[] }): string[] => (iteration.projects?.length ? iteration.projects : iteration.project ? [iteration.project] : []);
 
 interface IterationsTableProps {
 	iterations: Iteration[];
@@ -842,9 +844,8 @@ export const IterationsTable: React.FC<IterationsTableProps> = ({ iterations, lo
 												whiteSpace: 'nowrap',
 												maxWidth: '160px'
 											}}
-											title={iterationProjectsLabel(iteration)}
 										>
-											{iterationProjectsLabel(iteration) || '—'}
+											<ProjectChips projects={iterationProjects(iteration)} />
 										</td>
 										<td
 											style={{

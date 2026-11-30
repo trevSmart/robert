@@ -3,6 +3,7 @@ import { themeColors, isLightTheme } from '../../utils/themeColors';
 import { logDebug } from '../../utils/vscodeApi';
 import { useColumnResize } from '../../hooks/useColumnResize';
 import { useTableSort } from '../../hooks/useTableSort';
+import { ProjectChips } from './ProjectChip';
 
 interface Defect {
 	objectId: string;
@@ -108,7 +109,8 @@ type ColumnKey = (typeof COLUMN_KEYS)[number];
 
 const INITIAL_WIDTHS: Record<ColumnKey, number> = {
 	formattedId: 120,
-	project: 90,
+	// Wide enough for a ProjectChip with a typical key (marker + 6–8 characters).
+	project: 140,
 	name: 360,
 	iteration: 160,
 	scheduleState: 120,
@@ -362,9 +364,8 @@ const DefectsTable: React.FC<DefectsTableProps> = ({ defects, loading = false, e
 										textOverflow: 'ellipsis',
 										whiteSpace: 'nowrap'
 									}}
-									title={defect.project ?? undefined}
 								>
-									{defect.project ?? '—'}
+									<ProjectChips projects={[defect.project]} />
 								</td>
 								<td
 									style={{

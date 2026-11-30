@@ -37,7 +37,7 @@ declare global {
 			debugMode: boolean;
 			provider?: 'jira' | 'rally';
 			/** Configured projects and the one selected in the project selector (null = all). */
-			projectScope?: { projects: string[]; active: string | null };
+			projectScope?: { projects: string[]; active: string | null; colors?: Record<string, number> };
 		};
 	}
 

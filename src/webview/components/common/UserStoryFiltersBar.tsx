@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import type { UserStoryFilters } from '../sections/portfolio/types';
 import Select from './Select';
+import { ProjectMarker, ProjectMarkerStack } from './ProjectChip';
 
 interface SprintOption {
 	objectId: string;
@@ -48,7 +49,7 @@ const UserStoryFiltersBar: FC<UserStoryFiltersBarProps> = ({ filters, projects, 
 						ariaLabel="Project"
 						maxWidth="260px"
 						value={filters.project}
-						options={[{ value: '', label: 'All projects' }, ...projects.map(key => ({ value: key, label: key }))]}
+						options={[{ value: '', label: 'All projects', leading: <ProjectMarkerStack projects={projects} size={8} /> }, ...projects.map(key => ({ value: key, label: key, leading: <ProjectMarker project={key} /> }))]}
 						onChange={project =>
 							// Al cambiar de proyecto se descarta el sprint, que puede ser de otro.
 							onChange({ project, sprint: '' })

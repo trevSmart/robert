@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { ErrorHandler } from './ErrorHandler';
 import { clearProjectScopedData, getActiveProvider, getCurrentUser, getProjects, getIterations, getProviderLabel, setProviderBroadcaster, validateConfiguration } from './libs/provider';
 import { getProjectScopeState, initProjectScope, setActiveProject } from './libs/provider/projectScope';
+import { initProjectColors } from './libs/provider/projectColors';
 import { SettingsManager } from './SettingsManager';
 import { CollaborationClient } from './libs/collaboration/collaborationClient';
 import { WebSocketClient } from './libs/collaboration/websocketClient';
@@ -51,7 +52,7 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 		holidays: unknown[];
 		collaborationEnabled: boolean;
 		provider: 'jira' | 'rally';
-		projectScope: { projects: string[]; active: string | null };
+		projectScope: { projects: string[]; active: string | null; colors: Record<string, number> };
 		devMode: boolean;
 		debugMode: boolean;
 	};
@@ -72,6 +73,8 @@ export class RobertWebviewProvider implements vscode.WebviewViewProvider, vscode
 		this._messageDispatcher = new WebviewMessageDispatcher(this._errorHandler, this._collaborationClient, this._context);
 		// Restore the project selected in the project selector (per workspace) before any data loads.
 		initProjectScope(this._context.workspaceState);
+		// Project colours are per user (globalState): a project keeps its colour in every workspace.
+		initProjectColors(this._context.globalState);
 
 		this.initializeCollaboration();
 		this.watchSettingsChanges();

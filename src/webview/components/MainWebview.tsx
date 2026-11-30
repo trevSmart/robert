@@ -12,6 +12,7 @@ import TestCasesTable from './common/TestCasesTable';
 import ScreenHeader from './common/ScreenHeader';
 import OpenInJiraButton from './common/OpenInJiraButton';
 import ProjectScopeSelector, { EMPTY_PROJECT_SCOPE, type ProjectScope } from './common/ProjectScopeSelector';
+import { setProjectColorAssignments } from '../utils/projectColors';
 import NavigationBar, { type ViewAction } from './common/NavigationBar';
 import SubTabsBar from './common/SubTabsBar';
 import { getPortfolioSubTabs } from './sections/portfolio/portfolioSubTabs';
@@ -584,7 +585,12 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 	const [userStoryFilters, setUserStoryFilters] = useState<UserStoryFilters>(NO_USER_STORY_FILTERS);
 	const userStoryFiltersRef = useRef<UserStoryFilters>(NO_USER_STORY_FILTERS);
 	// Configured projects and the one selected in the navigation bar (null = all projects).
-	const [projectScope, setProjectScope] = useState<ProjectScope>(preloadedData?.projectScope ?? EMPTY_PROJECT_SCOPE);
+	const [projectScope, setProjectScope] = useState<ProjectScope>(() => {
+		const initialScope = preloadedData?.projectScope ?? EMPTY_PROJECT_SCOPE;
+		// Project colours are read while rendering chips: register them before the first render.
+		setProjectColorAssignments(initialScope.colors);
+		return initialScope;
+	});
 	const projectScopeRef = useRef<ProjectScope>(projectScope);
 	const [knownProjects, setKnownProjects] = useState<string[]>([]);
 	const rememberProjects = useCallback((keys: Array<string | null | undefined>) => {
@@ -1716,8 +1722,9 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					// Handle logo display if needed
 					break;
 				case 'projectScopeChanged': {
-					const nextScope: ProjectScope = { projects: Array.isArray(message.projects) ? message.projects : [], active: message.active ?? null };
+					const nextScope: ProjectScope = { projects: Array.isArray(message.projects) ? message.projects : [], active: message.active ?? null, colors: message.colors ?? undefined };
 					const previousScope = projectScopeRef.current;
+					setProjectColorAssignments(nextScope.colors);
 					projectScopeRef.current = nextScope;
 					setProjectScope(nextScope);
 					if (previousScope.active !== nextScope.active) {
@@ -1740,6 +1747,7 @@ const MainWebview: FC<MainWebviewProps> = ({ webviewId, context, _rebusLogoUri, 
 					setIterationsLoading(false);
 					if (message.projectScope) {
 						projectScopeRef.current = message.projectScope;
+						setProjectColorAssignments(message.projectScope.colors);
 						setProjectScope(message.projectScope);
 					}
 					if (message.iterations) {

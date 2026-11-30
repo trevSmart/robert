@@ -1,5 +1,6 @@
 import type React from 'react';
 import EntityTypeBadge from './EntityTypeBadge';
+import ProjectChip from './ProjectChip';
 import type { JiraEntityType } from '../../../types/jira';
 
 interface ScreenHeaderProps {
@@ -11,7 +12,7 @@ interface ScreenHeaderProps {
 	titleActions?: React.ReactNode;
 	/** Detail screens pass the record type so it shows as a badge instead of a text prefix in the title. */
 	entityType?: JiraEntityType;
-	/** Jira project key of the record, shown as a tag next to the title. */
+	/** Project of the record (Jira key or Rally name), shown as a ProjectChip next to the title. */
 	projectKey?: string | null;
 }
 
@@ -77,23 +78,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({ title, onBack, showBackButt
 					{title}
 					{titleActions}
 				</span>
-				{projectKey && (
-					<span
-						title={`Project ${projectKey}`}
-						style={{
-							marginLeft: '10px',
-							padding: '1px 8px',
-							fontSize: '11px',
-							fontWeight: 400,
-							borderRadius: '10px',
-							flexShrink: 0,
-							color: 'var(--vscode-badge-foreground)',
-							backgroundColor: 'var(--vscode-badge-background)'
-						}}
-					>
-						{projectKey}
-					</span>
-				)}
+				{projectKey && <ProjectChip project={projectKey} size="md" style={{ marginLeft: '10px' }} />}
 			</div>
 			{rightContent && <div style={{ display: 'flex', alignItems: 'center' }}>{rightContent}</div>}
 		</div>

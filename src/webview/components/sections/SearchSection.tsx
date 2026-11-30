@@ -2,6 +2,7 @@ import React, { FC, RefObject, useState, useEffect } from 'react';
 import { type GlobalSearchResultItem } from '../../../types/jira';
 import SearchWithTypeFilter, { type SearchType } from '../common/SearchWithTypeFilter';
 import EntityTypeBadge from '../common/EntityTypeBadge';
+import ProjectChip from '../common/ProjectChip';
 
 export interface SearchSectionProps {
 	globalSearchTerm: string;
@@ -213,20 +214,7 @@ const SearchSection: FC<SearchSectionProps> = ({
 									>
 										{highlightMatch(item.formattedId)}
 									</span>
-									{item.project && (
-										<span
-											title={`Project ${item.project}`}
-											style={{
-												padding: '0 6px',
-												fontSize: '11px',
-												borderRadius: '8px',
-												color: 'var(--vscode-badge-foreground)',
-												backgroundColor: 'var(--vscode-badge-background)'
-											}}
-										>
-											{item.project}
-										</span>
-									)}
+									{item.project && <ProjectChip project={item.project} />}
 									<span
 										style={{
 											color: 'var(--vscode-descriptionForeground)',

@@ -12,6 +12,7 @@
  */
 import { SettingsManager } from '../../SettingsManager';
 import { ErrorHandler } from '../../ErrorHandler';
+import { getProjectColors } from './projectColors';
 
 /** Minimal subset of `vscode.Memento` used to persist the selection. */
 export interface ProjectScopeMemento {
@@ -24,6 +25,8 @@ export interface ProjectScopeState {
 	projects: string[];
 	/** Selected project, or null for all configured projects. */
 	active: string | null;
+	/** Palette index of each configured project (see projectColors.ts). */
+	colors: Record<string, number>;
 }
 
 const STORAGE_KEY = 'robert.activeProject';
@@ -87,7 +90,9 @@ export async function setActiveProject(project: string | null): Promise<ProjectS
 }
 
 export function getProjectScopeState(): ProjectScopeState {
-	return { projects: getConfiguredProjects(), active: getActiveProject() };
+	const projects = getConfiguredProjects();
+	const provider = SettingsManager.getInstance().getSetting('provider');
+	return { projects, active: getActiveProject(), colors: getProjectColors(provider, projects) };
 }
 
 /** Stable cache-key prefix for the projects currently queried. */

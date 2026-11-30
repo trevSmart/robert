@@ -1644,13 +1644,14 @@ const Calendar: React.FC<CalendarProps> = ({ currentDate = new Date(), iteration
 							key={group.key || 'no-project'}
 							style={{
 								display: 'grid',
-								gridTemplateColumns: `${showLegendGroups ? 'max-content' : 'minmax(0, 1fr)'} ${legendBarWidth}px`,
+								// Groups size to their content but may shrink below it in a narrow view, so long sprint names ellipsize instead of overflowing.
+								gridTemplateColumns: `${showLegendGroups ? 'minmax(0, max-content)' : 'minmax(0, 1fr)'} ${legendBarWidth}px`,
 								columnGap: '10px',
 								rowGap: '9px', // increased spacing between legend rows by 1px
 								alignItems: 'center',
 								fontSize: '12px',
 								color: themeColors.descriptionForeground,
-								...(showLegendGroups ? { flex: '0 0 auto' } : { width: '100%' })
+								...(showLegendGroups ? { flex: '0 1 auto', minWidth: 0, maxWidth: '100%' } : { width: '100%' })
 							}}
 						>
 							{showLegendGroups && (

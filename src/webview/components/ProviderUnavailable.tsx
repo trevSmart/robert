@@ -84,7 +84,6 @@ const ErrorCard = styled.div<{ $light: boolean }>`
 	padding: 12px 14px;
 	text-align: left;
 	border: 1px solid var(--vscode-panel-border);
-	border-left: 2px solid var(--vscode-errorForeground);
 	border-radius: 6px;
 	background: ${p => (p.$light ? 'rgba(0, 0, 0, 0.01)' : 'rgba(0, 0, 0, 0.1)')};
 `;

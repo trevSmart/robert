@@ -4,7 +4,7 @@
 	"description": "For internal use only.",
 	"version": "0.7.22",
 	"type": "commonjs",
-	"icon": "resources/icons/robert-logo4.png",
+	"icon": "resources/icons/robert-logo.png",
 	"publisher": "trevSmart",
 	"repository": {
 		"type": "git",

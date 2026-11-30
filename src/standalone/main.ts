@@ -113,7 +113,7 @@ function prepareLogFile(filePath: string): void {
 
 async function start(): Promise<void> {
 	const userData = app.getPath('userData');
-	const iconPath = path.join(ROOT_DIR, 'resources', 'icons', 'robert-logo4.png');
+	const iconPath = path.join(ROOT_DIR, 'resources', 'icons', 'robert-logo.png');
 	const appProtocol = new AppProtocol(ROOT_DIR);
 	appProtocol.install();
 

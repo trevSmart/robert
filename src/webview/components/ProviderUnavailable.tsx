@@ -27,9 +27,10 @@ const Column = styled.div`
 `;
 
 const Logo = styled.img`
+	/* The logo is a dark tile: round it like an app icon, never crop it to a circle. */
 	width: 56px;
 	height: 56px;
-	border-radius: 50%;
+	border-radius: 12px;
 	display: block;
 	margin: 0 auto;
 `;

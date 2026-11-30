@@ -270,7 +270,8 @@ A l'app standalone el mateix canal s'escriu a `<userData>/logs/robert.log` (men�
 
 ### Recursos
 - **robert-logo-simple.png**: Logo de Robert per a l'activity bar
-- **robert-logo.png**: Logo de Robert per a les webviews
+- **robert-logo.png**: Logo de Robert (rajola fosca amb el monograma en gradient): marketplace, icona de l'app standalone (Windows/Linux) i totes les webviews (landing, pantalla del logo, About). És l'únic logo de color; no n'hi ha cap versió clara.
+- **robert-logo-macos.png**: Icona de l'app standalone a macOS (mateix logo amb el marge de les icones de macOS)
 
 ## 🔒 Seguretat i Configuració
 

@@ -1,6 +1,6 @@
 import type * as vscode from 'vscode';
 
-/** Values of `robert.statusBar`. */
+/** Values of `robert.statusBarMode`. */
 export const STATUS_BAR_MODES = ['Hide', 'Simple', 'With Sprint Days Left'] as const;
 export type StatusBarMode = (typeof STATUS_BAR_MODES)[number];
 
@@ -25,15 +25,17 @@ function fromLegacyBoolean(showSprintDays: boolean): StatusBarMode {
 
 /**
  * Effective status bar mode for the VS Code extension.
- * Precedence: explicit `robert.statusBar` > ROBERT_STATUS_BAR > legacy ROBERT_STATUS_BAR_SPRINT_DAYS
- * > legacy boolean `statusBarShowSprintDaysLeft` > default.
+ * Precedence: explicit `robert.statusBarMode` > legacy `robert.statusBar` > ROBERT_STATUS_BAR
+ * > legacy ROBERT_STATUS_BAR_SPRINT_DAYS > legacy boolean `statusBarShowSprintDaysLeft` > default.
  */
 export function resolveStatusBarMode(readExplicit: (config: vscode.WorkspaceConfiguration, key: string) => unknown, config: vscode.WorkspaceConfiguration): StatusBarMode {
-	const raw = readExplicit(config, 'statusBar');
-	if (typeof raw === 'string' && raw.trim() !== '') {
-		const trimmed = raw.trim();
-		if (isStatusBarMode(trimmed)) {
-			return trimmed;
+	for (const configKey of ['statusBarMode', 'statusBar'] as const) {
+		const raw = readExplicit(config, configKey);
+		if (typeof raw === 'string' && raw.trim() !== '') {
+			const trimmed = raw.trim();
+			if (isStatusBarMode(trimmed)) {
+				return trimmed;
+			}
 		}
 	}
 

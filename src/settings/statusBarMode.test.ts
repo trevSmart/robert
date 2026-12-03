@@ -16,9 +16,13 @@ describe('resolveStatusBarMode', () => {
 		process.env = { ...envBackup };
 	});
 
-	it('uses explicit robert.statusBar when set', () => {
+	it('uses explicit robert.statusBarMode when set', () => {
+		expect(resolveStatusBarMode(readExplicit({ statusBarMode: 'Hide' }), stubConfig())).toBe('Hide');
+		expect(resolveStatusBarMode(readExplicit({ statusBarMode: 'Simple' }), stubConfig())).toBe('Simple');
+	});
+
+	it('reads the mistaken robert.statusBar key when statusBarMode is unset', () => {
 		expect(resolveStatusBarMode(readExplicit({ statusBar: 'Hide' }), stubConfig())).toBe('Hide');
-		expect(resolveStatusBarMode(readExplicit({ statusBar: 'Simple' }), stubConfig())).toBe('Simple');
 	});
 
 	it('maps legacy boolean setting false to Simple', () => {

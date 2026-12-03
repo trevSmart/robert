@@ -9,6 +9,12 @@ import { envVarForSetting, groupForSetting, parseEnvValue, readSettingsSchema, S
 
 const SECTION = 'robert';
 
+/** VS Code only exposes contributed settings through `inspect`; reading package.json alone is not enough. */
+function isRegisteredVsCodeSetting(config: vscode.WorkspaceConfiguration, fullKey: string): boolean {
+	const subkey = fullKey.startsWith(`${SECTION}.`) ? fullKey.slice(SECTION.length + 1) : fullKey;
+	return config.inspect(subkey) !== undefined;
+}
+
 /** What differs between hosts for the settings dialog. The VS Code extension uses the defaults. */
 export interface SettingsHostInfo {
 	kind: 'vscode' | 'standalone';
@@ -118,6 +124,7 @@ export class SettingsService {
 		const fields = Object.entries(this.schema)
 			.filter(([key]) => key.startsWith(`${SECTION}.`))
 			.filter(([key]) => hostInfo.kind !== 'standalone' || !VSCODE_ONLY_SETTINGS.has(key))
+			.filter(([key]) => hostInfo.kind !== 'vscode' || isRegisteredVsCodeSetting(config, key))
 			.sort(([a, sa], [b, sb]) => (sa.order ?? Number.MAX_SAFE_INTEGER) - (sb.order ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b))
 			.map(([key, schema]) => this.buildField(config, key, schema));
 		const settingsManager = SettingsManager.getInstance();
@@ -158,6 +165,9 @@ export class SettingsService {
 		if (hostInfo.kind === 'standalone' && VSCODE_ONLY_SETTINGS.has(key)) {
 			throw new Error(`${settingLabel(key)} is only available in the VS Code extension.`);
 		}
+		if (hostInfo.kind === 'vscode' && !isRegisteredVsCodeSetting(vscode.workspace.getConfiguration(SECTION), key)) {
+			throw new Error(`${settingLabel(key)} is not registered in this VS Code window yet. Reload the window (Developer: Reload Window) or run Robert: Reload Extension, then try again.`);
+		}
 		if (scope === 'workspace') {
 			if (!this.hasWorkspace()) {
 				throw new Error('Open a folder or workspace to change workspace settings.');
@@ -168,7 +178,15 @@ export class SettingsService {
 		}
 		const value = this.sanitize(key, schema, rawValue);
 		const target = scope === 'workspace' ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-		await vscode.workspace.getConfiguration(SECTION).update(key.slice(SECTION.length + 1), value, target);
+		try {
+			await vscode.workspace.getConfiguration(SECTION).update(key.slice(SECTION.length + 1), value, target);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			if (/not a registered configuration/i.test(message)) {
+				throw new Error(`${settingLabel(key)} is not registered in this VS Code window yet. Reload the window (Developer: Reload Window) or run Robert: Reload Extension, then try again.`);
+			}
+			throw error;
+		}
 		this.errorHandler.logInfo(`${value === undefined ? 'Removed' : 'Updated'} ${key} in ${scope} settings`, 'SettingsService.update');
 	}
 

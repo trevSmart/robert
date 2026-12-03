@@ -94,12 +94,17 @@
 					"default": true,
 					"description": "Automatically connect to collaboration server on startup"
 				},
-				"robert.statusBar": {
+				"robert.statusBarMode": {
 					"type": "string",
 					"enum": [
 						"Hide",
 						"Simple",
 						"With Sprint Days Left"
+					],
+					"enumDescriptions": [
+						"Do not show the Robert item in the status bar.",
+						"Show the status bar item with the label Robert.",
+						"Show the current sprint and days left until cutoff."
 					],
 					"default": "With Sprint Days Left",
 					"description": "What the Robert item in the VS Code status bar shows."

@@ -21,7 +21,7 @@ export interface RobertSettings {
 	collaborationServerUrl: string;
 	collaborationEnabled: boolean;
 	collaborationAutoConnect: boolean;
-	statusBar: StatusBarMode;
+	statusBarMode: StatusBarMode;
 	showWelcomeAnimation: boolean;
 	/** Tab shown when the main view starts (see STARTUP_SECTIONS in the webview). */
 	startupTab: string;
@@ -102,7 +102,7 @@ export class SettingsManager {
 					collaborationServerUrl: this.resolveSettingWithFallback('collaboration.serverUrl', this.readExplicit<string>(config, 'collaboration.serverUrl') ?? '', 'ROBERT_COLLABORATION_SERVER_URL', 'https://robert-8vdt.onrender.com'),
 					collaborationEnabled: this.resolveBooleanSettingWithFallback('collaboration.enabled', this.readExplicit<boolean>(config, 'collaboration.enabled'), 'ROBERT_COLLABORATION_ENABLED', false),
 					collaborationAutoConnect: this.resolveBooleanSettingWithFallback('collaboration.autoConnect', this.readExplicit<boolean>(config, 'collaboration.autoConnect'), 'ROBERT_COLLABORATION_AUTO_CONNECT', true),
-					statusBar: resolveStatusBarMode((c, key) => this.readExplicit(c, key), config),
+					statusBarMode: resolveStatusBarMode((c, key) => this.readExplicit(c, key), config),
 					showWelcomeAnimation: this.resolveBooleanSettingWithFallback('showWelcomeAnimation', this.readExplicit<boolean>(config, 'showWelcomeAnimation'), 'ROBERT_SHOW_WELCOME_ANIMATION', true),
 					startupTab: this.resolveSettingWithFallback('startupTab', this.readExplicit<string>(config, 'startupTab') ?? '', 'ROBERT_STARTUP_TAB', 'home')
 				};
@@ -151,8 +151,8 @@ export class SettingsManager {
 			if (settings.collaborationAutoConnect !== undefined) {
 				await config.update('collaboration.autoConnect', settings.collaborationAutoConnect, vscode.ConfigurationTarget.Global);
 			}
-			if (settings.statusBar !== undefined) {
-				await config.update('statusBar', settings.statusBar, vscode.ConfigurationTarget.Global);
+			if (settings.statusBarMode !== undefined) {
+				await config.update('statusBarMode', settings.statusBarMode, vscode.ConfigurationTarget.Global);
 			}
 			if (settings.showWelcomeAnimation !== undefined) {
 				await config.update('showWelcomeAnimation', settings.showWelcomeAnimation, vscode.ConfigurationTarget.Global);
@@ -196,7 +196,7 @@ export class SettingsManager {
 			await config.update('collaboration.serverUrl', defaultSettings.collaborationServerUrl, vscode.ConfigurationTarget.Global);
 			await config.update('collaboration.enabled', defaultSettings.collaborationEnabled, vscode.ConfigurationTarget.Global);
 			await config.update('collaboration.autoConnect', defaultSettings.collaborationAutoConnect, vscode.ConfigurationTarget.Global);
-			await config.update('statusBar', defaultSettings.statusBar, vscode.ConfigurationTarget.Global);
+			await config.update('statusBarMode', defaultSettings.statusBarMode, vscode.ConfigurationTarget.Global);
 			await config.update('showWelcomeAnimation', defaultSettings.showWelcomeAnimation, vscode.ConfigurationTarget.Global);
 			await config.update('startupTab', defaultSettings.startupTab, vscode.ConfigurationTarget.Global);
 			this._errorHandler.logInfo('Settings reset to default values', 'SettingsManager.resetSettings');
@@ -259,7 +259,7 @@ export class SettingsManager {
 					const vscodeVal = this.readExplicit<string>(config, key) ?? '';
 					return this.resolveSettingWithFallback(key, vscodeVal, 'ROBERT_JIRA_BUG_ISSUE_TYPES', defaultValue as string) as RobertSettings[K];
 				}
-				if (key === 'statusBar') {
+				if (key === 'statusBarMode') {
 					return resolveStatusBarMode((c, k) => this.readExplicit(c, k), config) as RobertSettings[K];
 				}
 
@@ -418,7 +418,7 @@ export class SettingsManager {
 			collaborationServerUrl: 'https://robert-8vdt.onrender.com',
 			collaborationEnabled: false,
 			collaborationAutoConnect: true,
-			statusBar: 'With Sprint Days Left',
+			statusBarMode: 'With Sprint Days Left',
 			showWelcomeAnimation: true,
 			startupTab: 'home'
 		};

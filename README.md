@@ -105,7 +105,7 @@ Each change is saved on its own, in the same `settings.json` files VS Code's Set
 | Setting | Description |
 |---------|-------------|
 | Auto refresh | Keep data up to date automatically |
-| Status bar sprint days | Show days left until sprint cutoff in the status bar |
+| Status bar | Hide the item, show "Robert" only, or include sprint days left (VS Code extension only) |
 | Welcome animation | Play the intro video on first open after reload |
 | Collaboration | Optional real-time collaboration features (requires server URL) |
 | Debug mode | Verbose logging to the Robert output channel |

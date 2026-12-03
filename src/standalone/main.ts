@@ -170,6 +170,7 @@ async function start(): Promise<void> {
 	const { SettingsManager } = require('../SettingsManager') as typeof import('../SettingsManager');
 	const { CredentialStore } = require('../settings/CredentialStore') as typeof import('../settings/CredentialStore');
 	const { migrateLegacyCredentials } = require('../settings/legacyCredentialMigration') as typeof import('../settings/legacyCredentialMigration');
+	const { migrateLegacyStatusBarSetting } = require('../settings/migrateLegacyStatusBarSetting') as typeof import('../settings/migrateLegacyStatusBarSetting');
 	const { setSettingsHostInfo } = require('../settings/SettingsService') as typeof import('../settings/SettingsService');
 	const { connectionSettingKeys } = require('../settings/settingsSchema') as typeof import('../settings/settingsSchema');
 	/* eslint-enable @typescript-eslint/no-require-imports */
@@ -202,6 +203,7 @@ async function start(): Promise<void> {
 	const credentialsReady = credentialStore
 		.initialize(secretStore, error => errorHandler.logWarning(`Could not read stored credentials: ${error.message}`, 'standalone.credentials'))
 		.then(() => migrateLegacyCredentials())
+		.then(() => migrateLegacyStatusBarSetting())
 		.catch(error => errorHandler.handleError(error instanceof Error ? error : new Error(String(error)), 'standalone.migrateLegacyCredentials'));
 	output.appendLine(`[Robert] Test tab: ${isTestTabEnabled() ? 'enabled' : 'hidden'} (${getTestTabEnabledReason()})`);
 

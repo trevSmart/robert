@@ -8,6 +8,7 @@ import { OutputChannelManager } from './utils/OutputChannelManager';
 import { clearAllProviderCaches, getActiveProvider, getProviderLabel } from './libs/provider';
 import type { CacheEntity } from './libs/cache/ttlConfig';
 import { detectDebugMode, getTestTabEnabledReason, initDevMode, isTestTabEnabled } from './utils/devMode';
+import { migrateLegacyStatusBarSetting } from './settings/migrateLegacyStatusBarSetting';
 import { pickStatusBarSprint } from './utils/statusBarSprint';
 import { WebviewMessageDispatcher } from './webview/messageHandlers/WebviewMessageDispatcher';
 import { CredentialStore } from './settings/CredentialStore';
@@ -174,6 +175,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const credentialsReady = credentialStore
 		.initialize(context.secrets, error => errorHandler.logWarning(`Could not read credentials from the OS keychain: ${error.message}`, 'Extension Activation'))
 		.then(() => migrateLegacyCredentials())
+		.then(() => migrateLegacyStatusBarSetting())
 		.catch(error => errorHandler.handleError(error instanceof Error ? error : new Error(String(error)), 'migrateLegacyCredentials'));
 
 	// Get settings manager to check if should show output channel on startup
@@ -327,7 +329,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// Refresh status bar when sprint-days setting changes
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration(e => {
-			if (e.affectsConfiguration('robert.statusBarShowSprintDaysLeft')) {
+			if (e.affectsConfiguration('robert.statusBar')) {
 				updateStatusBarItem(statusBarItem, 'idle', errorHandler);
 			}
 			if (e.affectsConfiguration('robert.debugMode')) {
@@ -408,7 +410,8 @@ function scheduleStatusBarUpdateHourly(item: vscode.StatusBarItem, errorHandler:
 function getStatusBarIdleContent(): { text: string; daysLeft: number | null } {
 	try {
 		const settingsManager = SettingsManager.getInstance();
-		if (!settingsManager.getSetting('statusBarShowSprintDaysLeft')) {
+		const mode = settingsManager.getSetting('statusBar');
+		if (mode === 'Simple' || mode === 'Hide') {
 			return { text: STATUS_BAR_NO_SPRINT_TEXT, daysLeft: null };
 		}
 		const iterations = activeData().iterations ?? [];
@@ -440,6 +443,12 @@ function getStatusBarIdleBackgroundColor(daysLeft: number | null): vscode.ThemeC
 
 function updateStatusBarItem(item: vscode.StatusBarItem, state: string, errorHandler: ErrorHandler) {
 	try {
+		const mode = SettingsManager.getInstance().getSetting('statusBar');
+		if (mode === 'Hide') {
+			item.hide();
+			return;
+		}
+
 		switch (state) {
 			case 'idle': {
 				const { text: idleText, daysLeft } = getStatusBarIdleContent();

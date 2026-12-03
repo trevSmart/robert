@@ -106,7 +106,7 @@ describe('envVarForSetting', () => {
 	it('maps settings to the ROBERT_* variables SettingsManager reads', () => {
 		expect(envVarForSetting('robert.jiraBaseUrl')).toBe('ROBERT_JIRA_BASE_URL');
 		expect(envVarForSetting('robert.collaboration.serverUrl')).toBe('ROBERT_COLLABORATION_SERVER_URL');
-		expect(envVarForSetting('robert.statusBarShowSprintDaysLeft')).toBe('ROBERT_STATUS_BAR_SPRINT_DAYS');
+		expect(envVarForSetting('robert.statusBar')).toBe('ROBERT_STATUS_BAR');
 	});
 });
 
@@ -243,6 +243,7 @@ describe('SettingsService', () => {
 		const state = service().buildState();
 		expect(state.host).toMatchObject({ kind: 'standalone', hasWorkspace: false, defaultScope: 'user', canOpenNativeSettings: false, userSettingsLocation: '/tmp/settings.json' });
 		expect(state.fields.every(field => field.scopes.length === 1 && field.scopes[0] === 'user')).toBe(true);
+		expect(state.fields.some(field => field.key === 'robert.statusBar')).toBe(false);
 	});
 
 	it('stores credentials for the active connection, never exposes them, and drops plain-text leftovers', async () => {

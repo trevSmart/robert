@@ -30,9 +30,10 @@ export function readSettingsSchema(manifestPath: string): Record<string, Setting
 }
 
 /** Env var names that don't follow the ROBERT_<SNAKE_CASE_KEY> rule (see SettingsManager / ENVIRONMENT_VARIABLES.md). */
-const ENV_VAR_EXCEPTIONS: Record<string, string> = {
-	'robert.statusBarShowSprintDaysLeft': 'ROBERT_STATUS_BAR_SPRINT_DAYS'
-};
+const ENV_VAR_EXCEPTIONS: Record<string, string> = {};
+
+/** Settings that only apply in the VS Code extension (omitted from the standalone settings dialog). */
+export const VSCODE_ONLY_SETTINGS = new Set<string>(['robert.statusBar']);
 
 /** ROBERT_* environment variable SettingsManager falls back to for a setting. */
 export function envVarForSetting(key: string): string {

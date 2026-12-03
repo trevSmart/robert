@@ -18,7 +18,7 @@ vi.mock('vscode', () => ({
 					'collaboration.enabled': false,
 					'collaboration.autoConnect': true,
 					showOutputChannelOnStartup: false,
-					statusBarShowSprintDaysLeft: true
+					statusBar: 'With Sprint Days Left'
 				};
 				return defaults[key] ?? defaultValue;
 			}),
@@ -71,7 +71,7 @@ describe('SettingsManager', () => {
 					'collaboration.enabled': false,
 					'collaboration.autoConnect': true,
 					showOutputChannelOnStartup: false,
-					statusBarShowSprintDaysLeft: true
+					statusBar: 'With Sprint Days Left'
 				};
 				return defaults[key] ?? defaultValue;
 			},

@@ -64,7 +64,7 @@ API credentials (`ROBERT_JIRA_API_TOKEN`, `ROBERT_RALLY_API_KEY`) are not VS Cod
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `ROBERT_SHOW_OUTPUT_ON_STARTUP` | boolean | `false` | Show output channel on extension startup |
-| `ROBERT_STATUS_BAR_SPRINT_DAYS` | boolean | `true` | Display sprint days left in status bar |
+| `ROBERT_STATUS_BAR` | string | `With Sprint Days Left` | VS Code status bar: `Hide`, `Simple`, or `With Sprint Days Left` (setting `robert.statusBar`). The legacy boolean `ROBERT_STATUS_BAR_SPRINT_DAYS` still maps to Simple / With Sprint Days Left when `ROBERT_STATUS_BAR` is unset. |
 | `ROBERT_STARTUP_TAB` | string | `home` | Tab shown when Robert starts: `home`, `search`, `portfolio`, `team`, `metrics` or `library` (setting `robert.startupTab`) |
 
 ## Boolean Environment Variable Values

@@ -94,10 +94,15 @@
 					"default": true,
 					"description": "Automatically connect to collaboration server on startup"
 				},
-				"robert.statusBarShowSprintDaysLeft": {
-					"type": "boolean",
-					"default": true,
-					"description": "Show \"X days left\" in the status bar (days until current sprint cutoff). If disabled or no current sprint, shows \"Robert\"."
+				"robert.statusBar": {
+					"type": "string",
+					"enum": [
+						"Hide",
+						"Simple",
+						"With Sprint Days Left"
+					],
+					"default": "With Sprint Days Left",
+					"description": "What the Robert item in the VS Code status bar shows."
 				},
 				"robert.showWelcomeAnimation": {
 					"type": "boolean",

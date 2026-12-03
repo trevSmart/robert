@@ -5,7 +5,7 @@ import { ErrorHandler } from '../ErrorHandler';
 import { type CredentialKind, SettingsManager } from '../SettingsManager';
 import { removeLegacyCredentialSetting } from './legacyCredentialMigration';
 import type { AboutModel, CredentialFieldModel, SettingFieldModel, SettingsHostModel, SettingsScope, SettingsStateMessage, SettingValueSource } from './protocol';
-import { envVarForSetting, groupForSetting, parseEnvValue, readSettingsSchema, SETTING_GROUPS, type SettingSchema, settingLabel } from './settingsSchema';
+import { envVarForSetting, groupForSetting, parseEnvValue, readSettingsSchema, SETTING_GROUPS, type SettingSchema, settingLabel, VSCODE_ONLY_SETTINGS } from './settingsSchema';
 
 const SECTION = 'robert';
 
@@ -117,6 +117,7 @@ export class SettingsService {
 		const config = vscode.workspace.getConfiguration(SECTION);
 		const fields = Object.entries(this.schema)
 			.filter(([key]) => key.startsWith(`${SECTION}.`))
+			.filter(([key]) => hostInfo.kind !== 'standalone' || !VSCODE_ONLY_SETTINGS.has(key))
 			.sort(([a, sa], [b, sb]) => (sa.order ?? Number.MAX_SAFE_INTEGER) - (sb.order ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b))
 			.map(([key, schema]) => this.buildField(config, key, schema));
 		const settingsManager = SettingsManager.getInstance();
@@ -153,6 +154,9 @@ export class SettingsService {
 		const schema = this.schema[key];
 		if (!schema || !key.startsWith(`${SECTION}.`)) {
 			throw new Error(`Unknown setting: ${key}`);
+		}
+		if (hostInfo.kind === 'standalone' && VSCODE_ONLY_SETTINGS.has(key)) {
+			throw new Error(`${settingLabel(key)} is only available in the VS Code extension.`);
 		}
 		if (scope === 'workspace') {
 			if (!this.hasWorkspace()) {

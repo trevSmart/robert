@@ -77,7 +77,7 @@ Running from source enables the same dev features as the F5 Extension Developmen
 
 These depend on VS Code itself and degrade gracefully (logged, or a notification):
 
-- Status bar item and its tooltip.
+- Status bar item and its tooltip (the **Status Bar** setting is hidden in the settings dialog).
 - "Open tutorial in editor" (needs a text editor).
 - Test-tab experiments that use VS Code / Cursor chat and `vscode.lm`.
 

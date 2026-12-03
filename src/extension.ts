@@ -329,7 +329,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// Refresh status bar when sprint-days setting changes
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration(e => {
-			if (e.affectsConfiguration('robert.statusBar')) {
+			if (e.affectsConfiguration('robert.statusBarMode') || e.affectsConfiguration('robert.statusBar')) {
 				updateStatusBarItem(statusBarItem, 'idle', errorHandler);
 			}
 			if (e.affectsConfiguration('robert.debugMode')) {
@@ -410,7 +410,7 @@ function scheduleStatusBarUpdateHourly(item: vscode.StatusBarItem, errorHandler:
 function getStatusBarIdleContent(): { text: string; daysLeft: number | null } {
 	try {
 		const settingsManager = SettingsManager.getInstance();
-		const mode = settingsManager.getSetting('statusBar');
+		const mode = settingsManager.getSetting('statusBarMode');
 		if (mode === 'Simple' || mode === 'Hide') {
 			return { text: STATUS_BAR_NO_SPRINT_TEXT, daysLeft: null };
 		}
@@ -443,7 +443,7 @@ function getStatusBarIdleBackgroundColor(daysLeft: number | null): vscode.ThemeC
 
 function updateStatusBarItem(item: vscode.StatusBarItem, state: string, errorHandler: ErrorHandler) {
 	try {
-		const mode = SettingsManager.getInstance().getSetting('statusBar');
+		const mode = SettingsManager.getInstance().getSetting('statusBarMode');
 		if (mode === 'Hide') {
 			item.hide();
 			return;

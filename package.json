@@ -276,7 +276,7 @@
 		"electron-builder": "26.18.0",
 		"eslint": "^10.17.0",
 		"eslint-plugin-react-hooks": "^7.1.1",
-		"glob": "^14.0.8",
+		"glob": "^14.0.9",
 		"knip": "^6.56.2",
 		"mocha": "^12.0.3",
 		"prettier": "^3.10.2",
